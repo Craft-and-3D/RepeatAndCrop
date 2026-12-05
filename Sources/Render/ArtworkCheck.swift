@@ -285,14 +285,28 @@ enum ArtworkCheck {
 
     // MARK: App side
 
+    #if APPSTORE
+    /// The Mac App Store build runs a copy of its binary signed to inherit the app's sandbox
+    /// (Contents/Helpers, see appstore/README.md): a sandboxed app's child that has its own
+    /// app-sandbox entitlement without `inherit` is stopped by the system at launch.
+    nonisolated(unsafe) static var executable: URL? = {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RepeatAndCropCheck")
+        return FileManager.default.isExecutableFile(atPath: helper.path) ? helper : Bundle.main.executableURL
+    }()
+    #else
     /// The binary to run as the helper (this app's own; the tests set the CLI build).
     nonisolated(unsafe) static var executable: URL? = Bundle.main.executableURL
+    #endif
 
     /// The app's file as it was at launch (see `markLaunch`); nil until then.
     nonisolated(unsafe) static var launchIdentity: String?
 
     /// Called once when the app starts.
+    #if APPSTORE
+    static func markLaunch() { launchIdentity = fileIdentity(executable) }
+    #else
     static func markLaunch() { launchIdentity = fileIdentity(Bundle.main.executableURL) }
+    #endif
 
     /// Which file is at `url` and which version of it: device, inode, size and change time.
     static func fileIdentity(_ url: URL?) -> String? {
@@ -304,7 +318,11 @@ enum ArtworkCheck {
 
     /// True when the helper would be a different program from the running app.
     static var appWasReplaced: Bool {
+        #if APPSTORE
+        guard let launch = launchIdentity else { return false }
+        #else
         guard let launch = launchIdentity, executable == Bundle.main.executableURL else { return false }
+        #endif
         return fileIdentity(executable) != launch
     }
 
@@ -334,6 +352,11 @@ enum ArtworkCheck {
 
     /// Whether `sandbox-exec` works here (it doesn't inside another sandbox).
     private static let sandboxWorks: Bool = {
+        #if APPSTORE
+        // The App Store build is already in the app sandbox (no network entitlement, writes
+        // only to its own container), which the helper inherits; sandbox-exec can't nest.
+        return false
+        #else
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
         p.arguments = ["-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true"]
@@ -342,6 +365,7 @@ enum ArtworkCheck {
         do { try p.run() } catch { return false }
         p.waitUntilExit()
         return p.terminationStatus == 0
+        #endif
     }()
 
     /// Runs the helper and waits for it (blocking), within the budget.
