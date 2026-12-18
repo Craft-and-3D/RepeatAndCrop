@@ -187,13 +187,19 @@ struct LayoutsPane: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(row.preset.name)
+                                    if row.preset.isPartial {
+                                        Text("Partial").font(.caption).foregroundStyle(.secondary)
+                                            .padding(.horizontal, 6).padding(.vertical, 1)
+                                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                                            .help("Applies only: " + row.preset.effectiveParts.map(\.label).joined(separator: ", "))
+                                    }
                                     if row.isDefault {
                                         Text("Default").font(.caption).foregroundStyle(.secondary)
                                             .padding(.horizontal, 6).padding(.vertical, 1)
                                             .background(Color.secondary.opacity(0.15), in: Capsule())
                                     }
                                 }
-                                Text(LayoutsPane.summary(row.preset.layout.project, units: units))
+                                Text(LayoutsPane.summary(row.preset, units: units))
                                     .font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -245,6 +251,32 @@ struct LayoutsPane: View {
         let sheet = (p.sheet.size.preset ?? units.format(p.sheet.size.w, p.sheet.size.h)) + " " + p.sheet.orientation.rawValue
         return [sheet, SizePhrase.describe(p, units: units), "bleed " + units.format(p.grid.bleed), "marks: " + MarksPreset.of(p.marks).label]
             .joined(separator: " · ")
+    }
+
+    /// A layout's summary: every part, or for a partial layout (§11) its parts only.
+    static func summary(_ l: LayoutPreset, units: Units) -> String {
+        let p = l.layout.project
+        guard l.isPartial else { return summary(p, units: units) }
+        return l.effectiveParts.map { "\($0.label): " + summary(p, part: $0, units: units) }.joined(separator: " · ")
+    }
+
+    /// One part's current value, for lists and the Save Layout dialog (§11 interface conventions).
+    static func summary(_ p: Project, part: LayoutPart, units: Units) -> String {
+        switch part {
+        case .sheet:
+            return (p.sheet.size.preset ?? units.format(p.sheet.size.w, p.sheet.size.h)) + " " + p.sheet.orientation.rawValue
+        case .size:
+            return SizePhrase.describe(p, units: units)
+        case .bleed:
+            guard p.grid.bleed > 0 else { return "none" }
+            return units.format(p.grid.bleed) + (p.grid.bleedModel == .around ? " around" : " inside")
+        case .spacing:
+            var text = "gaps " + units.format(p.spacing.gapX, p.spacing.gapY) + ", margin " + units.format(p.sheet.margin)
+            if let bg = p.sheet.background { text += ", background " + bg }
+            return text
+        case .marks:
+            return MarksPreset.of(p.marks).label
+        }
     }
 
     private func change(_ edit: (inout Presets) throws -> Void) {

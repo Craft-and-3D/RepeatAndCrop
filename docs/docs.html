@@ -180,6 +180,7 @@
       <section id="layouts">
         <h2>Layouts</h2>
         <p>A <em>layout</em> keeps a sheet, size and copies, bleed and spacing, and crop marks under a name, without the artwork. New projects start with the default layout. Save the settings of a job you repeat, like "Business cards on A4", and apply them to the next one. Layouts export to a file that the Mac app, the command line and the web app all read.</p>
+        <p>A layout can also keep only some of these, for example just the bleed and the crop marks. When you save one, untick the parts it shouldn't hold: <em>Sheet</em>, <em>Size and copies</em>, <em>Bleed</em>, <em>Gaps and margin</em> and <em>Crop marks</em>. Applying such a <em>partial</em> layout changes only its parts and keeps the rest of the project as it is, so you can put "Print shop bleed" on any job without changing its sheet or card size.</p>
       </section>
 
       <section id="projects">
@@ -311,7 +312,7 @@
         <h2>Settings and sync</h2>
         <ul>
           <li><strong>General:</strong> <strong>Units</strong> (mm, in or px); <strong>Artwork</strong>: matching the background to the artwork edges, and the resolution below which artwork gets a warning; <strong>Project window</strong>: where the layout bar sits, whether its panels open on hover or on click, and <a href="#apple-intelligence">Apple Intelligence</a>.</li>
-          <li><strong>Layouts:</strong> the layout new projects start with; rename and delete layouts. Make one with <strong>Layout ▸ Save Layout as Preset…</strong> and put one on a project with <strong>Layout ▸ Apply Layout</strong>, which keeps its artwork.</li>
+          <li><strong>Layouts:</strong> the layout new projects start with; rename and delete layouts. Make one with <strong>Layout ▸ Save Layout as Preset…</strong>, which asks which parts to keep, and put one on a project with <strong>Layout ▸ Apply Layout</strong>, which keeps its artwork, changes only the layout's parts and says which changed (one Undo takes it back). The menu ticks the layouts the project matches and names the parts of partial ones.</li>
           <li><strong>Sizes:</strong> star, hide, add and remove sheet and artwork sizes.</li>
           <li id="sync"><strong>Sync &amp; Backup:</strong> turn on <strong>Sync through iCloud Drive</strong> on each Mac, and your layouts, sizes and settings stay the same on all of them. A change on one applies to all, so the settings sync replaces are backed up; bring one back with Import. <strong>Export…</strong> saves your layouts, sizes and settings to a file, and <strong>Import…</strong> brings them in, adding to yours or replacing them.</li>
           <li id="settings-cli"><strong>Command Line &amp; Agents:</strong> checks that the <a href="#command-line"><code>repeatcrop</code> command</a> runs this app, and, when it isn't on your PATH, adds it with <strong>Add to PATH</strong>: the command is part of the app, and this links it into a folder on your PATH, as Homebrew does when it installs the app (it asks for your password only when no folder on your PATH is writable). It also installs, updates and removes the <a href="#agents">skill for AI agents</a>, for Claude Code and for Codex and other agents, and copies the Claude Code plugin command.</li>
@@ -559,9 +560,10 @@ repeatcrop front.png back.png --sheet A4 --size 85x55 \
         <div class="cmd"><pre>repeatcrop presets list [sheets|artwork|layouts]
 repeatcrop presets add sheet "My card stock" 230x330
 repeatcrop presets add layout "Business cards" --sheet A4 --size 85x55 --bleed 3
+repeatcrop presets add layout "Print shop bleed" --bleed 3 --marks outer --parts bleed,marks
 repeatcrop presets default layout "Business cards"
 repeatcrop presets export settings.json</pre></div>
-        <p>The command line and the app share your sizes and layouts.</p>
+        <p>The command line and the app share your sizes and layouts. <code>--parts</code> saves a partial layout (any of <code>sheet</code>, <code>size</code>, <code>bleed</code>, <code>spacing</code>, <code>marks</code>); <code>--layout</code> with it changes only those parts, and <code>presets list layouts</code> shows them.</p>
       </section>
 
       <section id="cli-skill">

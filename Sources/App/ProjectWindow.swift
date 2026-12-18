@@ -27,6 +27,10 @@ struct ProjectWindow: View {
     @State private var savingLayout = false
     @State private var layoutName = ""
     @State private var layoutSource: Project?
+    /// The parts Save Layout as Preset keeps (§11): all five unless unticked.
+    @State private var layoutParts = Set(LayoutPart.allCases)
+    /// A short note after Apply Layout: which parts changed (§11 interface conventions).
+    @State private var notice: String?
     /// New first artwork whose shape the item takes once its check finishes.
     @State private var adoptShapeOf: String?
     private let fileURL: URL?
@@ -98,6 +102,7 @@ struct ProjectWindow: View {
         .overlay(alignment: .topTrailing) { notifications(Array(floating.prefix(3))) }
         .overlay(alignment: .top) {
             if let busy = workspace.busy { busyBar(busy).padding(.top, 14) }
+            else if let notice { noticeBar(notice).padding(.top, 14) }
         }
         .frame(minWidth: 720, minHeight: 560)
     }
@@ -132,26 +137,58 @@ struct ProjectWindow: View {
             toggleMessages: { showMessages.toggle() },
             replace: { id in replacing = id; importing = true },
             applyLayout: { name in applyLayout(name) },
-            saveLayout: { layoutName = ""; layoutSource = editing.wrappedValue; savingLayout = true })
+            saveLayout: { layoutName = ""; layoutParts = Set(LayoutPart.allCases); layoutSource = editing.wrappedValue; savingLayout = true })
     }
 
-    /// §11 Apply. With page groups only the sheet, spacing and marks show a change.
+    /// §11 Apply: one undo step (one change to the document) that changes only the
+    /// layout's parts, then a note saying which of them changed. With page groups the
+    /// size and bleed parts don't change the pages.
     private func applyLayout(_ name: String) {
         guard let l = PresetsStore.loadSeeded().layout(named: name) else { return }
-        document.project = Presets.apply(l.layout, to: document.project)
-        if !document.project.groups.isEmpty {
-            fileErrors.removeAll { $0.id == "layout-groups" }
-            fileErrors.append(Message(id: "layout-groups", title: "“\(l.name)” changed the sheet, spacing and crop marks",
-                                      detail: "Each page group keeps its own size and copies.", artwork: nil))
+        let before = document.project
+        let changed = l.effectiveParts.filter { !Presets.matches(before, l.layout, part: $0) }
+        document.project = Presets.apply(l, to: before)
+        let text = changed.isEmpty ? "“\(l.name)”: nothing to change"
+            : "“\(l.name)” changed " + ProjectWindow.list(changed.map { $0.label.lowercased() })
+        show(notice: text)
+        fileErrors.removeAll { $0.id == "layout-groups" }
+        if !document.project.groups.isEmpty, l.effectiveParts.contains(where: { $0 == .size || $0 == .bleed }) {
+            fileErrors.append(Message(id: "layout-groups", title: "“\(l.name)” didn't change the pages' size or bleed",
+                                      detail: "Each page group keeps its own size, bleed and copies.", artwork: nil))
         }
+    }
+
+    /// "a", "a and b", "a, b and c".
+    static func list(_ items: [String]) -> String {
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + " and " + items[items.count - 1]
+    }
+
+    private func show(notice text: String) {
+        notice = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    private func noticeBar(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .task(id: text) {
+                try? await Task.sleep(for: .seconds(3))
+                if notice == text { notice = nil }
+            }
     }
 
     private func saveLayout() {
         let name = layoutName.trimmingCharacters(in: .whitespaces)
-        guard let source = layoutSource, !name.isEmpty else { return }
+        guard let source = layoutSource, !name.isEmpty, !layoutParts.isEmpty else { return }
+        savingLayout = false
         var presets = PresetsStore.loadSeeded()
         do {
-            try presets.saveLayout(.init(name: name, layout: LayoutSettings(source)))
+            let parts = LayoutPart.allCases.filter { layoutParts.contains($0) }
+            try presets.saveLayout(.init(name: name, layout: LayoutSettings(source), parts: parts))
             try PresetsStore.save(presets)
         } catch {
             fileErrors.append(Message(id: "layout:\(UUID().uuidString)", title: "The layout couldn't be saved",
@@ -182,12 +219,9 @@ struct ProjectWindow: View {
                 if env["REPEATCROP_OPEN_SHORTCUTS"] != nil { openWindow(id: ShortcutsView.windowID) }
                 if env["REPEATCROP_OPEN_ABOUT"] != nil { Credits.showAboutPanel() }
             }
-            .alert("Save Layout as Preset", isPresented: $savingLayout) {
-                TextField("Name", text: $layoutName)
-                Button("Save") { saveLayout() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The sheet, size and copies, bleed and spacing, and crop marks. A layout with the same name is replaced.")
+            .sheet(isPresented: $savingLayout) {
+                SaveLayoutSheet(name: $layoutName, parts: $layoutParts, project: layoutSource ?? document.project,
+                                save: { saveLayout() }, cancel: { savingLayout = false })
             }
     }
 
@@ -706,4 +740,61 @@ struct PreviewKey: Equatable {
 struct PrintKey: Equatable {
     var project: Project
     var checks: Int
+}
+
+
+/// Layout ▸ Save Layout as Preset… (§11): a name and which parts to keep, each with its
+/// current value. Unticked parts aren't applied later (a partial layout).
+struct SaveLayoutSheet: View {
+    @Binding var name: String
+    @Binding var parts: Set<LayoutPart>
+    let project: Project
+    let save: () -> Void
+    let cancel: () -> Void
+    @FocusState private var nameFocused: Bool
+
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !parts.isEmpty }
+
+    var body: some View {
+        UnitsReader { units in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Save Layout as Preset").font(.headline)
+                TextField("Name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($nameFocused)
+                    .onSubmit { if canSave { save() } }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Keep these settings:").font(.callout)
+                    ForEach(LayoutPart.allCases) { part in
+                        Toggle(isOn: Binding(get: { parts.contains(part) },
+                                             set: { on in if on { parts.insert(part) } else { parts.remove(part) } })) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(part.label)
+                                Text(LayoutsPane.summary(project, part: part, units: units))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                }
+                Text(parts.count == LayoutPart.allCases.count
+                     ? "Applying it sets all of these. A layout with the same name is replaced."
+                     : parts.isEmpty ? "Tick at least one."
+                     : "Applying it changes only the ticked settings and keeps the rest. A layout with the same name is replaced.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { cancel() }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Save") { save() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canSave)
+                }
+            }
+            .padding(20)
+            .frame(width: 380)
+        }
+        .onAppear { nameFocused = true }
+    }
 }

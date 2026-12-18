@@ -164,7 +164,14 @@ struct ProjectCommands: Commands {
             if let a = actions {
                 Menu("Apply Layout") {
                     ForEach(PresetsStore.loadSeeded().listLayouts(), id: \.preset.name) { row in
-                        Button(row.preset.name + (row.isDefault ? " (Default)" : "")) { a.applyLayout(row.preset.name) }
+                        // A partial layout (§11) names its parts; a check marks the layouts this project matches.
+                        let parts = row.preset.isPartial ? " — " + row.preset.effectiveParts.map(\.label).joined(separator: ", ") : ""
+                        let title = row.preset.name + (row.isDefault ? " (Default)" : "") + parts
+                        if Presets.matches(a.project.wrappedValue, row.preset.layout, parts: row.preset.parts) {
+                            Button { a.applyLayout(row.preset.name) } label: { Label(title, systemImage: "checkmark") }
+                        } else {
+                            Button(title) { a.applyLayout(row.preset.name) }
+                        }
                     }
                     Divider()
                     SettingsLink { Text("Edit Layouts…") }

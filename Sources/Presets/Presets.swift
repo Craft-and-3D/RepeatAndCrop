@@ -44,9 +44,60 @@ struct LayoutSettings: Codable, Equatable {
     }
 }
 
+/// The parts of a layout (§11 item 1), in the order lists show them.
+enum LayoutPart: String, Codable, CaseIterable, Identifiable {
+    case sheet, size, bleed, spacing, marks
+
+    var id: String { rawValue }
+
+    /// The name lists and dialogs show.
+    var label: String {
+        switch self {
+        case .sheet: return "Sheet"
+        case .size: return "Size and copies"
+        case .bleed: return "Bleed"
+        case .spacing: return "Gaps and margin"
+        case .marks: return "Crop marks"
+        }
+    }
+
+    /// Parts as stored (§11 item 4): in list order, nil when all five.
+    static func stored(_ parts: [LayoutPart]?) -> [LayoutPart]? {
+        guard let parts else { return nil }
+        let list = allCases.filter { parts.contains($0) }
+        return list.count == allCases.count ? nil : list
+    }
+
+    /// Problems with a `parts` list from a file or the CLI: one to five parts, each once.
+    static func problem(_ parts: [LayoutPart]) -> String? {
+        if parts.isEmpty { return "parts must name one to five parts" }
+        if Set(parts).count != parts.count { return "parts names a part twice" }
+        return nil
+    }
+
+    /// A comma list from the CLI (`sheet,size,…`).
+    static func parse(_ text: String) throws -> [LayoutPart] {
+        let names = text.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let parts = try names.map { name -> LayoutPart in
+            guard let p = LayoutPart(rawValue: name) else {
+                throw ProjectError(message: "'\(name)' is not a part (sheet, size, bleed, spacing, marks)")
+            }
+            return p
+        }
+        if let problem = problem(parts) { throw ProjectError(message: problem) }
+        return parts
+    }
+}
+
 struct LayoutPreset: Codable, Equatable {
     var name: String
     var layout: LayoutSettings
+    /// The parts it holds (§11 item 1); nil = all five.
+    var parts: [LayoutPart]? = nil
+
+    /// Every part it applies, in list order.
+    var effectiveParts: [LayoutPart] { parts.map { p in LayoutPart.allCases.filter { p.contains($0) } } ?? LayoutPart.allCases }
+    var isPartial: Bool { effectiveParts.count < LayoutPart.allCases.count }
 }
 
 /// Any JSON value, kept as it is: the presets file's `app` preferences of other apps.
@@ -235,6 +286,7 @@ struct Presets {
     /// A layout preset follows every rule of a project's fields (§11 item 1).
     static func check(layout l: LayoutPreset) throws {
         try checkName(l.name)
+        if let parts = l.parts, let problem = LayoutPart.problem(parts) { throw ProjectError(message: "layout '\(l.name)': \(problem)") }
         let problems = l.layout.project.validationErrors()
         if !problems.isEmpty { throw ProjectError(message: "layout '\(l.name)': " + problems.joined(separator: "; ")) }
     }
@@ -260,9 +312,11 @@ struct Presets {
         return builtins.map { ($0, false, Presets.same($0.name, d)) } + user.map { ($0, true, Presets.same($0.name, d)) }
     }
 
-    /// Saves (or replaces, in its place) a user layout.
-    mutating func saveLayout(_ l: LayoutPreset) throws {
+    /// Saves (or replaces, in its place) a user layout. `parts` naming all five is stored as none (§11 item 4).
+    mutating func saveLayout(_ layout: LayoutPreset) throws {
+        var l = layout
         try Presets.check(layout: l)
+        l.parts = LayoutPart.stored(l.parts)
         var list = user.layouts ?? []
         if let i = list.firstIndex(where: { Presets.same($0.name, l.name) }) { list[i] = l } else {
             guard list.count < PresetsFile.maxLayouts else { throw ProjectError(message: "at most \(PresetsFile.maxLayouts) layouts") }
@@ -296,17 +350,77 @@ struct Presets {
         user.defaultLayout = l.name
     }
 
-    /// §11 Apply: the five fields replaced, `manual` cleared; artwork and page groups kept.
-    static func apply(_ l: LayoutSettings, to project: Project) -> Project {
+    /// §11 Apply: the fields of the layout's parts replaced (all five without `parts`),
+    /// `manual` cleared unless the only part is marks; artwork and page groups kept.
+    static func apply(_ l: LayoutSettings, parts: [LayoutPart]? = nil, to project: Project) -> Project {
+        let set = Set(parts ?? LayoutPart.allCases)
         var p = project
-        (p.sheet, p.spacing, p.grid, p.copies, p.marks) = (l.sheet, l.spacing, l.grid, l.copies, l.marks)
-        p.manual = nil
+        if set.contains(.sheet) {
+            p.sheet.size = l.sheet.size
+            p.sheet.orientation = l.sheet.orientation
+        }
+        if set.contains(.size) {
+            p.grid.sizing = l.grid.sizing
+            p.grid.w = l.grid.w
+            p.grid.h = l.grid.h
+            p.grid.preset = l.grid.preset
+            p.grid.perSheet = l.grid.perSheet
+            p.grid.rotate = l.grid.rotate
+            p.grid.autoTurn = l.grid.autoTurn
+            p.copies = l.copies
+        }
+        if set.contains(.bleed) {
+            p.grid.bleed = l.grid.bleed
+            p.grid.bleedModel = l.grid.bleedModel
+            p.grid.bleedProportional = l.grid.bleedProportional
+        }
+        if set.contains(.spacing) {
+            p.spacing = l.spacing
+            p.sheet.margin = l.sheet.margin
+            p.sheet.background = l.sheet.background
+        }
+        if set.contains(.marks) { p.marks = l.marks }
+        if set != [.marks] { p.manual = nil }
         return p
     }
 
-    /// §11 New project: the default layout applied to an empty project.
+    static func apply(_ preset: LayoutPreset, to project: Project) -> Project {
+        apply(preset.layout, parts: preset.parts, to: project)
+    }
+
+    /// §11 item 9: the project's fields of each part equal the layout's (lengths within
+    /// 0.001 mm, `preset` labels ignored, absent autoTurn = true, absent bleedProportional = false).
+    static func matches(_ project: Project, _ l: LayoutSettings, parts: [LayoutPart]? = nil) -> Bool {
+        (parts ?? LayoutPart.allCases).allSatisfy { matches(project, l, part: $0) }
+    }
+
+    static func matches(_ p: Project, _ l: LayoutSettings, part: LayoutPart) -> Bool {
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.0005 + 1e-9 }
+        switch part {
+        case .sheet:
+            return near(p.sheet.size.w, l.sheet.size.w) && near(p.sheet.size.h, l.sheet.size.h) && p.sheet.orientation == l.sheet.orientation
+        case .size:
+            return p.grid.sizing == l.grid.sizing && near(p.grid.w, l.grid.w) && near(p.grid.h, l.grid.h)
+                && p.grid.perSheet == l.grid.perSheet && p.grid.rotate == l.grid.rotate
+                && (p.grid.autoTurn ?? true) == (l.grid.autoTurn ?? true) && p.copies == l.copies
+        case .bleed:
+            return near(p.grid.bleed, l.grid.bleed) && p.grid.bleedModel == l.grid.bleedModel
+                && (p.grid.bleedProportional ?? false) == (l.grid.bleedProportional ?? false)
+        case .spacing:
+            return near(p.spacing.gapX, l.spacing.gapX) && near(p.spacing.gapY, l.spacing.gapY) && p.spacing.center == l.spacing.center
+                && near(p.sheet.margin, l.sheet.margin) && p.sheet.background?.lowercased() == l.sheet.background?.lowercased()
+        case .marks:
+            let a = p.marks, b = l.marks
+            return a.outer.enabled == b.outer.enabled && a.outer.style == b.outer.style && near(a.outer.offset, b.outer.offset)
+                && near(a.outer.length, b.outer.length) && a.inner.enabled == b.inner.enabled && near(a.inner.size, b.inner.size)
+                && near(a.weight, b.weight) && a.color.lowercased() == b.color.lowercased() && a.outline == b.outline
+        }
+    }
+
+    /// §11 New project: the default layout applied to an empty project with the §10
+    /// defaults (a partial default changes only its parts).
     func newProject() -> Project {
-        Presets.apply(defaultLayout.layout, to: LayoutCommand.defaultProject(art: []))
+        Presets.apply(defaultLayout, to: LayoutCommand.defaultProject(art: []))
     }
 
     /// This app's own preferences in the file (§11), if any.

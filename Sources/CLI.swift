@@ -39,7 +39,9 @@ enum CLI {
     repeatcrop presets hide|show sheet|artwork NAME
     repeatcrop presets favorite|unfavorite sheet|artwork NAME
     repeatcrop presets list layouts
-    repeatcrop presets add layout NAME [layout options | --project FILE]
+    repeatcrop presets add layout NAME [layout options | --project FILE] [--parts LIST]
+                             LIST: sheet,size,bleed,spacing,marks (a partial layout
+                             changes only those parts when applied)
     repeatcrop presets delete layout NAME
     repeatcrop presets default layout NAME
     repeatcrop presets export [FILE]
@@ -160,6 +162,8 @@ enum LayoutCommand {
     struct Options {
         var projectPath: String?
         var layoutName: String?
+        /// `presets add layout --parts`: the parts the layout holds (§11).
+        var parts: [LayoutPart]?
         var art: [String] = []
         var sheet: String?
         var landscape = false
@@ -210,6 +214,8 @@ enum LayoutCommand {
             switch a {
             case "--project": o.projectPath = try value(a)
             case "--layout": o.layoutName = try value(a)
+            case "--parts":
+                do { o.parts = try LayoutPart.parse(try value(a)) } catch let e as ProjectError { throw CLI.Failure("--parts: \(e.message)") }
             case "--sheet": o.sheet = try value(a)
             case "--landscape": o.landscape = true
             case "--margin": o.margin = try CLIValue.length(try value(a), a)
@@ -283,6 +289,7 @@ enum LayoutCommand {
             if o.bleedAround && o.bleed == nil { throw CLI.Failure("--bleed-around needs --bleed") }
             return o
         }
+        if o.parts != nil { throw CLI.Failure("--parts is for presets add layout") }
         if o.projectPath != nil && !o.art.isEmpty { throw CLI.Failure("give artwork files or --project, not both") }
         if o.projectPath == nil && o.art.isEmpty { throw CLI.Failure("no artwork given; run repeatcrop --help") }
         if o.size != nil && o.perSheet != nil { throw CLI.Failure("--size and --per-sheet can't be used together") }
@@ -332,7 +339,7 @@ enum LayoutCommand {
         // A layout preset first (§10 Layouts), then the options.
         if let name = o.layoutName {
             guard let l = presets.layout(named: name) else { throw CLI.Failure("--layout: no layout named '\(name)'") }
-            project = Presets.apply(l.layout, to: project)
+            project = Presets.apply(l, to: project)
         }
         try applyOptions(o, to: &project, presets: presets)
         if let f = o.fit { for i in project.artwork.indices { project.artwork[i].fit = f } }
@@ -516,11 +523,14 @@ enum PresetsCommand {
         let rest = Array(args.dropFirst())
         switch command {
         case "list" where rest == ["layouts"] || rest == ["layout"]:
-            print(presets.listLayouts().map { $0.preset.name + ($0.isDefault ? "\tdefault" : "") }.joined(separator: "\n"))
+            print(presets.listLayouts().map { row in
+                row.preset.name + (row.preset.isPartial ? "\tparts " + row.preset.effectiveParts.map(\.rawValue).joined(separator: ",") : "")
+                    + (row.isDefault ? "\tdefault" : "")
+            }.joined(separator: "\n"))
             return 0
 
         case "add" where rest.first == "layout":
-            guard rest.count >= 2 else { throw CLI.Failure("presets add layout NAME [layout options | --project FILE]") }
+            guard rest.count >= 2 else { throw CLI.Failure("presets add layout NAME [layout options | --project FILE] [--parts LIST]") }
             let o = try LayoutCommand.parse(Array(rest.dropFirst(2)), forPreset: true)
             var project = LayoutCommand.defaultProject(art: [])
             if let path = o.projectPath {
@@ -528,7 +538,7 @@ enum PresetsCommand {
             }
             if let name = o.layoutName {
                 guard let l = presets.layout(named: name) else { throw CLI.Failure("--layout: no layout named '\(name)'") }
-                project = Presets.apply(l.layout, to: project)
+                project = Presets.apply(l, to: project)
             }
             try LayoutCommand.applyOptions(o, to: &project, presets: presets)
             if let n = o.perSheet, let m = o.max {
@@ -537,7 +547,7 @@ enum PresetsCommand {
                 }
                 (project.grid.sizing, project.grid.perSheet, project.grid.preset, project.grid.w, project.grid.h) = (.fitNMax, n, nil, size.0, size.1)
             }
-            try presets.saveLayout(.init(name: rest[1], layout: LayoutSettings(project)))
+            try presets.saveLayout(.init(name: rest[1], layout: LayoutSettings(project), parts: o.parts))
 
         case "delete" where rest.first == "layout":
             guard rest.count == 2 else { throw CLI.Failure("presets delete layout NAME") }

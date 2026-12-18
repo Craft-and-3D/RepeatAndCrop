@@ -119,7 +119,7 @@ if let data = try? Data(contentsOf: root.appendingPathComponent("spec/presets/bu
 
 do {
     struct Cases: Decodable {
-        struct Apply: Decodable { let name: String; let project: Project; let layout: LayoutSettings; let expected: Project }
+        struct Apply: Decodable { let name: String; let project: Project; let layout: LayoutSettings; let parts: [LayoutPart]?; let expected: Project }
         struct Default: Decodable { let name: String; let store: PresetsFile; let expected: String; let expectedLayout: LayoutSettings? }
         struct Expected: Decodable { let layouts: [LayoutPreset]?; let defaultLayout: String?; let favorites: PresetsFile.Hidden? }
         struct Merge: Decodable { let name: String; let store: PresetsFile; let file: PresetsFile; let replace: Bool; let expected: Expected }
@@ -132,7 +132,10 @@ do {
         do {
             let cases = try JSONDecoder().decode(Cases.self, from: data)
             for c in cases.apply {
-                check(Presets.apply(c.layout, to: c.project) == c.expected, "layout presets apply: \(c.name)")
+                let applied = Presets.apply(c.layout, parts: c.parts, to: c.project)
+                check(applied == c.expected, "layout presets apply: \(c.name)")
+                // §11 item 9: the result matches the layout's parts.
+                check(Presets.matches(applied, c.layout, parts: c.parts), "layout presets apply: \(c.name): the result matches the layout")
             }
             for c in cases.defaultLayout {
                 let d = Presets(user: c.store).defaultLayout
@@ -145,7 +148,8 @@ do {
                       && (c.expected.favorites == nil || p.user.favorites == c.expected.favorites),
                       "layout presets merge: \(c.name) (got \(p.user.layouts?.map(\.name) ?? []), \(p.user.defaultLayout ?? "nil"))")
             }
-            check(cases.apply.count + cases.defaultLayout.count + cases.merge.count == 10, "layout presets: all 10 cases ran")
+            check(cases.apply.count + cases.defaultLayout.count + cases.merge.count == 14, "layout presets: all 14 cases ran")
+            check(cases.apply.filter { $0.parts != nil }.count == 4, "layout presets: the four partial apply cases ran")
             // A presets file from before 1.0: `favourites` is read, and written back as `favorites`.
             if let old = try? PresetsFile.decode(Data(#"{"apiVersion":"1.0","sheets":[],"artwork":[],"favourites":{"sheets":["A3"]}}"#.utf8)) {
                 let out = String(decoding: old.encoded(), as: UTF8.self)
@@ -180,6 +184,41 @@ do {
     check(p.defaultLayout.name == "Card sheets", "renaming the default layout keeps it the default")
     try? p.deleteLayout("card SHEETS")
     check(p.user.defaultLayout == nil && p.defaultLayout.name == "Standard", "deleting the default layout falls back to Standard")
+
+    // Partial layouts (§11 items 1, 4, 6, 9).
+    var partial = LayoutSettings(LayoutCommand.defaultProject(art: []))
+    partial.grid.bleed = 3
+    partial.marks.inner.enabled = true
+    partial.sheet.size = .init(w: 297, h: 420, preset: "A3")
+    var q = Presets(user: PresetsFile())
+    try? q.saveLayout(.init(name: "Bleed and marks", layout: partial, parts: [.marks, .bleed]))
+    try? q.saveLayout(.init(name: "Everything", layout: partial, parts: Array(LayoutPart.allCases.reversed())))
+    check(q.layout(named: "bleed and marks")?.parts == [.bleed, .marks], "a partial layout keeps its parts, in list order")
+    check(q.layout(named: "everything")?.parts == nil, "parts naming all five are stored as none")
+    let qround = try? PresetsFile.decode(q.user.encoded())
+    check(qround?.layouts?.first?.parts == [.bleed, .marks] && qround?.layouts?.last?.parts == nil, "parts round-trip through the presets file")
+    try? q.setDefaultLayout("Bleed and marks")
+    let fresh = q.newProject()
+    check(fresh.grid.bleed == 3 && fresh.marks.inner.enabled && fresh.sheet.size.preset == "A4", "a partial default changes only its parts of the defaults")
+    check(Presets.matches(fresh, partial, parts: [.bleed, .marks]) && !Presets.matches(fresh, partial), "matching looks at the layout's parts only")
+    var close = fresh
+    close.grid.bleed = 3.0004
+    close.grid.autoTurn = true
+    close.grid.preset = "Something"
+    check(Presets.matches(close, partial, parts: [.bleed, .size]), "matching: lengths within 0.001 mm, absent autoTurn = true, preset labels ignored")
+    close.grid.bleedProportional = true
+    check(!Presets.matches(close, partial, parts: [.bleed]), "matching: bleedProportional true differs from absent")
+    let badParts: [[Any]] = [[], ["bleed", "bleed"], ["paper"]]
+    for bad in badParts {
+        var obj = ((try? JSONSerialization.jsonObject(with: q.user.encoded())) as? [String: Any]) ?? [:]
+        var layouts = (obj["layouts"] as? [[String: Any]]) ?? []
+        if !layouts.isEmpty { layouts[0]["parts"] = bad }
+        obj["layouts"] = layouts
+        let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()
+        check(!layouts.isEmpty && (try? PresetsFile.decode(data)) == nil, "a presets file with parts \(bad) is refused")
+    }
+    check((try? LayoutPart.parse("sheet, marks")) == [.sheet, .marks] && (try? LayoutPart.parse("sheet,sheet")) == nil
+          && (try? LayoutPart.parse("paper")) == nil && (try? LayoutPart.parse("")) == nil, "parts lists from the CLI")
 }
 
 // MARK: - CLI, run as a separate process
@@ -560,6 +599,16 @@ if FileManager.default.isExecutableFile(atPath: cliPath) {
     } else { check(false, "plain run failed: \(plain.err)") }
     check(cli([card.path, "--layout", "nope", "--layout-json"]).code == 2, "--layout with an unknown name is an error")
     check(cli(["presets", "delete", "layout", "Standard"]).code == 2 && cli(["presets", "delete", "layout", "cards"]).code == 0, "presets delete layout")
+    // Partial layouts (§10 --parts, §11).
+    check(cli(["presets", "add", "layout", "Bleed only", "--bleed", "3", "--sheet", "A3", "--parts", "bleed"]).code == 0, "presets add layout --parts")
+    check(cli(["presets", "add", "layout", "Bad", "--parts", "bleed,paper"]).code == 2 && cli(["presets", "add", "layout", "Bad", "--parts", "marks,marks"]).code == 2,
+          "--parts refuses unknown and repeated parts")
+    check(cli([card.path, "--parts", "bleed", "--layout-json"]).code == 2, "--parts only goes with presets add layout")
+    check(String(decoding: cli(["presets", "list", "layouts"]).out, as: UTF8.self) == "Standard\tdefault\nBleed only\tparts bleed\n", "presets list layouts shows the parts")
+    let partialRun = cli([card.path, "--layout", "bleed only", "--save-project", scratch.appendingPathComponent("partial.json").path, "--layout-json"])
+    if partialRun.code == 0, let saved = try? Project.decode(Data(contentsOf: scratch.appendingPathComponent("partial.json"))) {
+        check(saved.grid.bleed == 3 && saved.sheet.size.preset == "A4", "--layout with a partial layout changes only its parts")
+    } else { check(false, "--layout with a partial layout failed: \(partialRun.err)") }
 } else {
     check(false, "CLI binary not found at '\(cliPath)'; run ./Tests/run.sh")
 }
