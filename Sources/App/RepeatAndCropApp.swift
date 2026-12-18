@@ -101,7 +101,7 @@ extension FocusedValues {
     }
 }
 
-/// File (Add Artwork, Export, Print), View (inspector, artwork list, units), a Layout
+/// File (Add Artwork, Export, Print), View (artwork list, units), a Layout
 /// menu with the bottom bar's settings and common switches, and Help.
 struct ProjectCommands: Commands {
     @FocusedValue(\.windowActions) private var actions
@@ -160,6 +160,9 @@ struct ProjectCommands: Commands {
             Button("Size and Copies…") { actions?.open(.size) }.keyboardShortcut("2")
             Button("Bleed and Spacing…") { actions?.open(.spacing) }.keyboardShortcut("3")
             Button("Crop Marks…") { actions?.open(.marks) }.keyboardShortcut("4")
+            Button("Presets…") { actions?.open(.presets) }.keyboardShortcut("5")
+            Button("Selected Artwork…") { actions?.open(.artwork) }.keyboardShortcut("i")
+                .disabled(workspace?.selection == nil)
             Divider()
             if let a = actions {
                 Menu("Apply Layout") {

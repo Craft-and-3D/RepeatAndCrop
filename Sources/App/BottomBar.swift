@@ -1,20 +1,36 @@
-// The floating layout bar (UX direction tiers 1 and 2): icon buttons that open one
-// shared panel. The panel stays open while you work on the sheet; once it is open,
-// pointing at another icon switches to it, as in a menu bar. The bar sits along the
-// bottom or down the left side (Settings ▸ General ▸ Project window).
+// The floating layout bar: pills that show an icon and the current value (the name is in
+// the tooltip) and open one shared panel. Presets sit in a capsule of their own, and the
+// selected artwork in another (its panel holds the artwork's own settings). The panel
+// stays open while you work on the sheet; once it is open, pointing at another pill
+// switches to it, as in a menu bar. The bar sits along the bottom or down the left side
+// (Settings ▸ General ▸ Project window); on the left the pills show icons only.
 
 import AppKit
 import SwiftUI
 
 enum BarItem: String, Identifiable, CaseIterable {
     case sheet, size, spacing, marks
+    /// The Presets capsule and the selected artwork's capsule.
+    case presets, artwork
     var id: String { rawValue }
 
     var popoverWidth: CGFloat {
         switch self {
         case .sheet: return 240
         case .size: return 330
-        case .spacing, .marks: return 290
+        case .spacing, .marks, .presets: return 290
+        case .artwork: return 320
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .sheet: return "Sheet"
+        case .size: return "Size and count"
+        case .spacing: return "Bleed and spacing"
+        case .marks: return "Crop marks"
+        case .presets: return "Presets"
+        case .artwork: return "This artwork"
         }
     }
 
@@ -69,6 +85,12 @@ struct BottomBar: View {
     @Binding var whole: Project
     @Binding var open: BarItem?
     @Bindable var workspace: Workspace
+    /// For the selected artwork's panel.
+    let layout: Layout
+    var applyLayout: (String) -> Void
+    var saveLayout: () -> Void
+    var replace: (String) -> Void
+    var link: (String) -> Void
     @AppStorage(BarPosition.storageKey) private var positionRaw = BarPosition.bottom.rawValue
     @AppStorage(BarOpening.storageKey) private var openingRaw = BarOpening.hover.rawValue
     /// Opens the pointed-at panel after a short rest (on hover, with no panel open).
@@ -104,6 +126,10 @@ struct BottomBar: View {
                     }
                 }
         }
+        // The selection's panel closes with the selection.
+        .onChange(of: workspace.selection) { _, id in
+            if id == nil, open == .artwork { setOpen(nil) }
+        }
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: open)
         .background {
             // Esc closes the panel (only while it is open).
@@ -116,27 +142,62 @@ struct BottomBar: View {
     }
 
     private func bar(_ units: Units) -> some View {
-        let stack = vertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        let stack = vertical ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return stack {
+            if let art = selectedArtwork {
+                selectionCapsule(art)
+            }
+            layoutCapsule(units)
+            presetsCapsule
+        }
+    }
+
+    /// Tools, then one pill per group of settings.
+    private func layoutCapsule(_ units: Units) -> some View {
+        let stack = vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
         return stack {
             ToolButtons(workspace: workspace, vertical: vertical)
             Divider().frame(width: vertical ? 22 : nil, height: vertical ? nil : 22)
-            button(.sheet, label: "Sheet", value: sheetValue(units))
-            button(.size, label: "Size and count", value: SizePhrase.describe(project, units: units))
-            button(.spacing, label: "Bleed and spacing",
-                   value: "bleed \(units.format(project.grid.bleed)), gap \(units.format(project.spacing.gapX))")
-            button(.marks, label: "Crop marks", value: MarksPreset.of(project.marks).label)
+            pill(.sheet, value: BarValues.sheet(project, units))
+            pill(.size, value: BarValues.size(project, units))
+            pill(.spacing, value: BarValues.spacing(project, units))
+            pill(.marks, value: BarValues.marks(project))
         }
-        .padding(Self.barPadding)
-        .background(Color.floatingSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .floatingBorder(16)
-        .shadow(color: .black.opacity(0.15), radius: 14, y: 6)
+        .barCapsule(padding: Self.barPadding)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Layout")
     }
 
-    private func sheetValue(_ units: Units) -> String {
-        let name = project.sheet.size.preset ?? units.format(project.sheet.size.w, project.sheet.size.h)
-        return "\(name) \(project.sheet.orientation.rawValue)"
+    private var presetsCapsule: some View {
+        button(.presets, value: presetsValue) {
+            Image(systemName: "square.stack.3d.up").font(.system(size: 15))
+        }
+        .barCapsule(padding: Self.barPadding)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Presets")
+    }
+
+    private func selectionCapsule(_ art: Project.Artwork) -> some View {
+        button(.artwork, value: art.name) {
+            ArtworkThumb(image: workspace.thumbnail(art), height: 14)
+        }
+        .barCapsule(padding: Self.barPadding, accent: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Selection")
+    }
+
+    private var selectedArtwork: Project.Artwork? {
+        workspace.selection.flatMap { id in project.artwork.first { $0.id == id } }
+    }
+
+    /// The layout applied last while the project still has its settings, with a dot once
+    /// it has changed; else the first layout the project matches; else None.
+    private var presetsValue: String {
+        let presets = PresetsStore.loadSeeded()
+        if let name = workspace.appliedLayout, let l = presets.layout(named: name) {
+            return PresetMatch.matches(project, l) ? l.name : "\(l.name) •"
+        }
+        return presets.listLayouts().first { PresetMatch.matches(project, $0.preset) }?.preset.name ?? "None"
     }
 
     private func setOpen(_ item: BarItem?) {
@@ -159,24 +220,18 @@ struct BottomBar: View {
         }
     }
 
-    private func button(_ item: BarItem, label: String, value: String) -> some View {
+    private func pill(_ item: BarItem, value: String) -> some View {
+        button(item, value: value) { BarIcon(item: item).frame(width: 18, height: 18) }
+    }
+
+    private func button<Icon: View>(_ item: BarItem, value: String, @ViewBuilder icon: @escaping () -> Icon) -> some View {
         // A click on the open panel's button keeps it open (it may have opened on hover
         // a moment before). Escape, a click on the canvas or the menu command close it.
-        Button { hoverOpen?.cancel(); setOpen(item) } label: {
-            BarIcon(item: item)
-                .frame(width: 18, height: 18)
-                .frame(width: 36, height: 36)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(RingedPlainButtonStyle(cornerRadius: 10))
-        .focusEffectDisabled()
-        .foregroundStyle(open == item ? Color.accentColor : Color.primary)
-        .background(open == item ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
-        .onHover { inside in hovered(item, inside: inside) }
-        .toolTip("\(label): \(value)")
-        .accessibilityLabel(label)
-        .accessibilityValue(open == item ? "\(value), open" : value)
-        .anchorPreference(key: BarButtonAnchors.self, value: .bounds) { [item: $0] }
+        BarPill(label: item.title, value: value, isOpen: open == item, showsValue: !vertical,
+                action: { hoverOpen?.cancel(); setOpen(item) },
+                hover: { inside in hovered(item, inside: inside) },
+                icon: icon)
+            .anchorPreference(key: BarButtonAnchors.self, value: .bounds) { [item: $0] }
     }
 
     // MARK: The panel
@@ -198,7 +253,7 @@ struct BottomBar: View {
             // Pins the alignment line to the canvas corner, so the guides below are
             // canvas positions. (It draws nothing and takes no clicks.)
             Color.clear.frame(width: size.width, height: size.height)
-            panelBody(item)
+            panelBody(item, maxHeight: max(200, size.height - 140))
                 .alignmentGuide(.leading) { d in
                     // The pointer overlaps the panel's border by a point, hiding it there.
                     -(vertical ? caretFrame.maxX - 1 : clamp(button.midX - d.width / 2, d.width, size.width))
@@ -216,11 +271,19 @@ struct BottomBar: View {
         .transition(.opacity)
     }
 
-    private func panelBody(_ item: BarItem) -> some View {
+    private func panelBody(_ item: BarItem, maxHeight: CGFloat) -> some View {
         // As narrow as each one's controls allow (long notes wrap instead of widening it).
         Group {
             if item == .sheet {
                 content(item).frame(minWidth: 220).fixedSize(horizontal: true, vertical: false)
+            } else if item == .artwork {
+                // The artwork's settings are the tallest: they scroll when the window is short.
+                ViewThatFits(in: .vertical) {
+                    content(item)
+                    ScrollView { content(item) }
+                }
+                .frame(width: item.popoverWidth)
+                .frame(maxHeight: maxHeight)
             } else {
                 content(item).frame(width: item.popoverWidth)
             }
@@ -231,16 +294,7 @@ struct BottomBar: View {
         .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(panelTitle(item))
-    }
-
-    private func panelTitle(_ item: BarItem) -> String {
-        switch item {
-        case .sheet: return "Sheet"
-        case .size: return "Size and count"
-        case .spacing: return "Bleed and spacing"
-        case .marks: return "Crop marks"
-        }
+        .accessibilityLabel(item.title)
     }
 
     @ViewBuilder private func content(_ item: BarItem) -> some View {
@@ -250,6 +304,11 @@ struct BottomBar: View {
                                 fitMatters: project.artwork.isEmpty || project.artwork.contains { ArtworkShape.fitMatters($0, in: project, info: workspace.info($0)) })
         case .spacing: SpacingPopover(project: $project)
         case .marks: MarksPopover(project: $project)
+        case .presets:
+            PresetsPanel(project: project, applied: workspace.appliedLayout,
+                         apply: { name in applyLayout(name) }, save: saveLayout)
+        case .artwork:
+            InspectorView(project: $project, layout: layout, workspace: workspace, replace: replace, link: link)
         }
     }
 }
@@ -558,6 +617,8 @@ struct BarIcon: View {
                     p.move(to: CGPoint(x: x1, y: y1)); p.addLine(to: CGPoint(x: x2, y: y2))
                 }
                 ctx.stroke(p, with: ink, style: style)
+            case .presets, .artwork:
+                break   // their pills show a symbol and a thumbnail
             }
         }
         .accessibilityHidden(true)
@@ -708,3 +769,4 @@ enum LastAmounts {
         }
     }
 }
+

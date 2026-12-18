@@ -1,4 +1,5 @@
-// One document window: toolbar, sheet, floating bottom bar, inspector, notifications.
+// One document window: toolbar, sheet, floating bottom bar (with the selected artwork's
+// capsule), notifications.
 
 import AppKit
 import PDFKit
@@ -45,14 +46,12 @@ struct ProjectWindow: View {
         let (layout, _) = workspace.compute(document.project)
         let messages = allMessages(layout)
         let floating = messages.filter { !workspace.dismissed.contains($0.id) }
-        // With page groups, the bar and the inspector edit the group of the sheet shown.
+        // With page groups, the bar (and the selected artwork's panel) edit the group of the sheet shown.
         let group = shownGroup(layout)
         let editing = Binding(get: { document.project.editing(group: group) },
                               set: { new in change { $0.apply(new, group: group) } })
         // Split into parts so the compiler type-checks each in reasonable time (CI).
         let main = canvas(layout: layout, editing: editing, floating: floating)
-            // The inspector shows only for a selected artwork (nothing selected: no sidebar).
-            .inspector(isPresented: Binding(get: { workspace.selection != nil }, set: { if !$0 { workspace.selection = nil } })) { inspectorPane(layout: layout, messages: messages, editing: editing) }
             .toolbar { toolbar(messages: messages) }
         return handlers(windowed(main, editing: editing, group: group), layout: layout, floating: floating)
     }
@@ -87,7 +86,11 @@ struct ProjectWindow: View {
             if document.project.artwork.isEmpty {
                 emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            BottomBar(project: editing, whole: wholeProject, open: $openBar, workspace: workspace)
+            BottomBar(project: editing, whole: wholeProject, open: $openBar, workspace: workspace, layout: layout,
+                      applyLayout: { name in applyLayout(name) },
+                      saveLayout: { layoutName = ""; layoutSource = editing.wrappedValue; savingLayout = true },
+                      replace: { id in replacing = id; importing = true },
+                      link: { id in linking = id; importing = true })
         }
         .overlay(alignment: .bottomTrailing) {
             if !document.project.artwork.isEmpty {
@@ -100,21 +103,6 @@ struct ProjectWindow: View {
             if let busy = workspace.busy { busyBar(busy).padding(.top, 14) }
         }
         .frame(minWidth: 720, minHeight: 560)
-    }
-
-    private func inspectorPane(layout: Layout, messages: [Message], editing: Binding<Project>) -> some View {
-        InspectorView(project: editing, layout: layout, workspace: workspace,
-                      replace: { id in replacing = id; importing = true },
-                      link: { id in linking = id; importing = true })
-            .inspectorColumnWidth(min: 250, ideal: 290, max: 380)
-            // The zoomed sheet shows through, blurred, under a light tint.
-            .background {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Color(nsColor: .windowBackgroundColor).opacity(0.55)
-                }
-                .ignoresSafeArea()
-            }
     }
 
     private func actions(editing: Binding<Project>, group: Int?) -> WindowActions {
@@ -138,7 +126,9 @@ struct ProjectWindow: View {
     /// §11 Apply. With page groups only the sheet, spacing and marks show a change.
     private func applyLayout(_ name: String) {
         guard let l = PresetsStore.loadSeeded().layout(named: name) else { return }
+        // PR1: partial presets apply only their parts (`Presets.apply(l.layout, parts: l.parts, …)`).
         document.project = Presets.apply(l.layout, to: document.project)
+        workspace.appliedLayout = l.name
         if !document.project.groups.isEmpty {
             fileErrors.removeAll { $0.id == "layout-groups" }
             fileErrors.append(Message(id: "layout-groups", title: "“\(l.name)” changed the sheet, spacing and crop marks",
@@ -381,7 +371,7 @@ struct ProjectWindow: View {
                 let placed = placedLayout.sheets.flatMap(\.items).filter { $0.artwork == art.id }.count
                 HStack(spacing: 8) {
                     ArtworkThumb(image: workspace.thumbnail(art))
-                    Button { workspace.selection = art.id; showList = false } label: {
+                    Button { workspace.selection = art.id; showList = false; openBar = .artwork } label: {
                         Text(art.name).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
@@ -459,7 +449,7 @@ struct ProjectWindow: View {
                             .buttonStyle(.link)
                         }
                         if let id = m.artwork, document.project.artwork.contains(where: { $0.id == id }) {
-                            Button("Show") { workspace.selection = id }
+                            Button("Show") { workspace.selection = id; openBar = .artwork }
                                 .buttonStyle(.link)
                                 .accessibilityLabel("Show \(document.project.artwork.first { $0.id == id }?.name ?? "the artwork")")
                         }
