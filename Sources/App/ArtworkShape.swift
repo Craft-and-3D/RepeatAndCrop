@@ -62,14 +62,70 @@ enum ArtworkShape {
     }
 }
 
+/// One "shape of" entry in the Size picker: the artwork that would get the same size
+/// (to 0.05 mm), named after the first of them (spec §11, interface conventions).
+struct ShapeChoice: Equatable {
+    /// The first artwork's id.
+    var id: String
+    var name: String
+    /// How many more artworks share this size.
+    var others: Int
+    var w: Double
+    var h: Double
+
+    /// "Artwork's shape (85 × 56.7 mm)" when every artwork gives this size,
+    /// else "Shape of Name (…)" or "Shape of Name + 2 more (…)".
+    func title(alone: Bool, size: String) -> String {
+        if alone { return "Artwork's shape (\(size))" }
+        let more = others > 0 ? " + \(others) more" : ""
+        return "Shape of \(ShapeChoice.short(name))\(more) (\(size))"
+    }
+
+    /// At most 32 characters, the middle left out (names keep their extension).
+    static func short(_ name: String) -> String {
+        guard name.count > 32 else { return name }
+        return String(name.prefix(20)) + "…" + String(name.suffix(11))
+    }
+}
+
+extension ArtworkShape {
+    /// The Size picker's shape entries, in artwork order; artwork without a known shape is left out.
+    static func choices(_ list: [(id: String, name: String, info: ArtworkInfo?)], keepingLongSide long: Double,
+                        printable: (w: Double, h: Double)) -> [ShapeChoice] {
+        var out: [ShapeChoice] = []
+        for a in list {
+            guard let info = a.info, let s = size(for: info, keepingLongSide: long, printable: printable) else { continue }
+            if let i = out.firstIndex(where: { abs($0.w - s.w) < 0.05 && abs($0.h - s.h) < 0.05 }) {
+                out[i].others += 1
+            } else {
+                out.append(ShapeChoice(id: a.id, name: a.name, others: 0, w: s.w, h: s.h))
+            }
+        }
+        return out
+    }
+}
+
 extension Project {
     /// The shared size takes the artwork's shape (see `ArtworkShape.size`).
     mutating func adoptShape(of info: ArtworkInfo) {
-        let sheet = SheetGeometry(self)
-        guard let s = ArtworkShape.size(for: info, keepingLongSide: max(grid.w, grid.h),
-                                        printable: (sheet.printableWidth, sheet.printableHeight)) else { return }
+        guard let s = shapeSize(of: info) else { return }
         (grid.w, grid.h) = s
         grid.preset = nil
+    }
+
+    /// The size `adoptShape` would give.
+    func shapeSize(of info: ArtworkInfo) -> (w: Double, h: Double)? {
+        let sheet = SheetGeometry(self)
+        return ArtworkShape.size(for: info, keepingLongSide: max(grid.w, grid.h),
+                                 printable: (sheet.printableWidth, sheet.printableHeight))
+    }
+
+    /// The Size picker's shape entries for this project (`infos` by artwork id, as inspected;
+    /// each is drawn with its own turn).
+    func shapeChoices(infos: [String: ArtworkInfo]) -> [ShapeChoice] {
+        let sheet = SheetGeometry(self)
+        return ArtworkShape.choices(artwork.map { (id: $0.id, name: $0.name, info: infos[$0.id]?.turned(for: $0)) }, keepingLongSide: max(grid.w, grid.h),
+                                    printable: (sheet.printableWidth, sheet.printableHeight))
     }
 }
 

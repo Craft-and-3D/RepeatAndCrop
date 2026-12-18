@@ -835,6 +835,25 @@ do {
     let card = ArtworkInfo(id: "c", kind: .vector, pageWidth: 90, pageHeight: 50)
     check(ArtworkShape.size(for: card, keepingLongSide: 85, printable: (190, 277)).map { near($0.w, 90) && near($0.h, 50) } == true,
           "vector that fits keeps its size")
+
+    // The Size picker's shape entries: one per size, named after the first artwork with it.
+    let list: [(id: String, name: String, info: ArtworkInfo?)] = [
+        ("a", "Front.png", ArtworkInfo(id: "a", kind: .raster, pixelWidth: 3000, pixelHeight: 2000)),
+        ("b", "Back.png", ArtworkInfo(id: "b", kind: .raster, pixelWidth: 1500, pixelHeight: 1000)),
+        ("c", "Tall.png", ArtworkInfo(id: "c", kind: .raster, pixelWidth: 1000, pixelHeight: 2000)),
+        ("d", "Unread.png", nil)]
+    let shapes = ArtworkShape.choices(list, keepingLongSide: 90, printable: (190, 277))
+    check(shapes.map(\.id) == ["a", "c"] && shapes[0].others == 1 && near(shapes[0].w, 90) && near(shapes[0].h, 60)
+          && near(shapes[1].w, 45) && near(shapes[1].h, 90), "shape entries: one per size, in artwork order: \(shapes)")
+    check(shapes[0].title(alone: false, size: "90 × 60 mm") == "Shape of Front.png + 1 more (90 × 60 mm)", "shape entry title with more")
+    check(shapes[1].title(alone: false, size: "45 × 90 mm") == "Shape of Tall.png (45 × 90 mm)", "shape entry title")
+    check(shapes[0].title(alone: true, size: "90 × 60 mm") == "Artwork's shape (90 × 60 mm)", "one shape keeps the plain title")
+    check(ShapeChoice.short(String(repeating: "x", count: 40) + ".png").count == 32, "long names are shortened")
+    var tp = LayoutCommand.defaultProject(art: [])
+    tp.artwork = [.init(id: "t", name: "Tall", source: .init(path: "t.png"), fit: .cover, override: nil)]
+    tp.artwork[0].turn = 90
+    let turned = tp.shapeChoices(infos: ["t": ArtworkInfo(id: "t", kind: .raster, pixelWidth: 1000, pixelHeight: 2000)])
+    check(turned.count == 1 && turned[0].w > turned[0].h, "shape entries use the artwork's own turn")
 }
 
 // Page groups in the app: adding a size, per-artwork groups, editing the shown group.

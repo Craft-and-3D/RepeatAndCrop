@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The size list says which artwork a shape comes from and the size it gives. With designs of different shapes it lists each one, like "Shape of Front.png + 1 more (85 × 56.7 mm)", and adds Each artwork in its own shape, which gives each design its own pages at its own shape; with one shape it's "Artwork's shape" with its size. A size made from a shape shows that entry as chosen. Spec §11 interface conventions.
 - Layout bar: panels open on click only, and clicking the button of the panel that's already open keeps it open instead of closing it. Selecting a design (on the sheet, in the artwork list or from the menu) opens its panel.
 - Bleed and Gaps switches in Bleed and spacing: off sets them to 0 and hides the amounts (and the bleed options); on brings back the last amounts you used, kept in this Mac's preferences (3 mm and 4 × 4 mm the first time). Spec §11 interface conventions.
 - About now has an Acknowledgements link to the docs page's Acknowledgements, which now also carries the full license texts of the web app's open-source packages.

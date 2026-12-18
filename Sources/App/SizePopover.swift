@@ -6,8 +6,8 @@ import SwiftUI
 
 struct SizePopover: View {
     @Binding var project: Project
-    /// The first artwork, for "Artwork's shape".
-    var firstArtwork: ArtworkInfo? = nil
+    /// Each artwork's info as inspected, by id, for the shape entries.
+    var infos: [String: ArtworkInfo] = [:]
     /// False when every artwork has its box's shape (Cover and Contain look the same).
     var fitMatters = true
     @AppStorage(SmartField.settingKey) private var smartEnabled = true
@@ -35,8 +35,14 @@ struct SizePopover: View {
                     if project.grid.sizing == .fixed {
                         Picker("Preset", selection: preset) {
                             Text("Custom").tag("")
-                            if ArtworkShape.aspect(firstArtwork) != nil {
-                                Text("Artwork's shape").tag(Self.artworkShapeTag)
+                            // One entry per size the artwork would give, named after its artwork.
+                            let shapes = project.shapeChoices(infos: infos)
+                            ForEach(shapes, id: \.id) { c in
+                                Text(c.title(alone: shapes.count == 1, size: units.format(c.w, c.h))).tag(Self.shapeTag + c.id)
+                            }
+                            if shapes.count > 1 && project.groups.isEmpty {
+                                Text("Each artwork in its own shape").tag(Self.eachShapeTag)
+                                    .help("Puts each artwork on its own pages, sized to its shape.")
                             }
                             Divider()
                             ForEach(artworkPresets, id: \.name) { p in
@@ -100,14 +106,29 @@ struct SizePopover: View {
         Binding(get: { project.grid.sizing == .fitNMax }, set: { project.grid.sizing = $0 ? .fitNMax : .fitN })
     }
 
-    static let artworkShapeTag = "\u{1}artwork"
+    /// Tags of the shape entries: a control character, so never a preset name (§11).
+    static let shapeTag = "\u{1}shape:"
+    static let eachShapeTag = "\u{1}each"
     static let turnToMatchHelp = "A portrait design in a landscape size, or the other way round, is turned so more of it shows."
 
 
     private var preset: Binding<String> {
-        Binding(get: { project.grid.preset ?? "" }, set: { name in
-            if name == Self.artworkShapeTag, let info = firstArtwork {
-                project.adoptShape(of: info)
+        Binding(get: {
+            if let name = project.grid.preset { return name }
+            // A size made from an artwork's shape shows that entry as chosen.
+            let g = project.grid
+            let match = project.shapeChoices(infos: infos).first { abs($0.w - g.w) < 0.05 && abs($0.h - g.h) < 0.05 }
+            return match.map { Self.shapeTag + $0.id } ?? ""
+        }, set: { name in
+            if name.hasPrefix(Self.shapeTag) {
+                let id = String(name.dropFirst(Self.shapeTag.count))
+                if let art = project.artwork.first(where: { $0.id == id }), let info = infos[id] {
+                    project.adoptShape(of: info.turned(for: art))
+                }
+                return
+            }
+            if name == Self.eachShapeTag {
+                project.usePagesPerArtwork(infos: infos)
                 return
             }
             guard let p = artworkPresets.first(where: { $0.name == name }) else { project.grid.preset = nil; return }

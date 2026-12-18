@@ -304,7 +304,7 @@ struct BottomBar: View {
     @ViewBuilder private func content(_ item: BarItem) -> some View {
         switch item {
         case .sheet: SheetMenu(project: $project, whole: $whole, workspace: workspace)
-        case .size: SizePopover(project: $project, firstArtwork: project.artwork.first.flatMap { a in workspace.info(a)?.turned(for: a) },
+        case .size: SizePopover(project: $project, infos: Dictionary(project.artwork.compactMap { a in workspace.info(a).map { (a.id, $0) } }, uniquingKeysWith: { x, _ in x }),
                                 fitMatters: project.artwork.isEmpty || project.artwork.contains { ArtworkShape.fitMatters($0, in: project, info: workspace.info($0)) })
         case .spacing: SpacingPopover(project: $project)
         case .marks: MarksPopover(project: $project)
