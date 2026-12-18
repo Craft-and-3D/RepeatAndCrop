@@ -1303,6 +1303,33 @@ do {
     }
 }
 
+// Find a Setting (⌘K): the index and its matching.
+do {
+    func first(_ q: String, layouts: [String] = [], sheets: [String] = []) -> String? {
+        SettingFinder.search(q, layouts: layouts, sheetSizes: sheets).first?.id
+    }
+    let ids = SettingFinder.settings.map(\.id)
+    check(Set(ids).count == ids.count, "finder: setting ids are unique")
+    let known = Set(ids)
+    check(SettingFinder.settings.allSatisfy { s in (s.gate.map { known.contains($0) } ?? true) && known.contains(s.control) },
+          "finder: every gate and control is a setting")
+    check(SettingFinder.words("Turn 90° when more fit") == ["turn", "90", "when", "more", "fit"], "finder: words")
+    check(first("trim") == "setting:bleed.on", "finder: 'trim' finds Bleed: \(String(describing: first("trim")))")
+    check(first("bleed a") == "setting:bleed.amount", "finder: 'bleed a' finds Bleed amount")
+    check(first("spacing") == "setting:gaps.on", "finder: 'spacing' finds Gaps: \(String(describing: first("spacing")))")
+    check(first("guillotine") == "setting:marks.edge", "finder: 'guillotine' finds Page edge lines")
+    check(first("MARGIN") == "setting:margin", "finder: case doesn't matter")
+    check(first("centre") == "setting:center", "finder: 'centre' finds Center on the sheet")
+    check(first("weight") == "setting:marks.weight", "finder: 'weight' finds Mark weight")
+    check(SettingFinder.search("zzzz").isEmpty, "finder: nothing matches nonsense")
+    let empty = SettingFinder.search("", layouts: ["Stickers"], sheetSizes: ["A4"])
+    check(empty.count == SettingFinder.settings.count + 1 && empty.first?.id == "setting:sheet.size" && empty.last == .layout("Stickers"),
+          "finder: with nothing typed, every setting in order, then layouts, no sheet sizes")
+    check(first("stick", layouts: ["Stickers no marks"]) == "layout:Stickers no marks", "finder: layouts by name")
+    check(first("a4", sheets: ["A4", "A3"]) == "sheet:A4", "finder: sheet sizes by name")
+    check(SettingFinder.search("a4", sheetSizes: ["A4"]).first == .sheetSize("A4"), "finder: a sheet size outranks the keyword on Sheet size")
+}
+
 // Acknowledgements: the About window links to the docs page's section, and that section carries
 // the full license text of every package in its table (the web app's About links there too).
 do {

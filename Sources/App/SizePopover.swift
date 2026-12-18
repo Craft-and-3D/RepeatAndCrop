@@ -31,6 +31,7 @@ struct SizePopover: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
+                    .findable("size.by")
                     if project.grid.sizing == .fixed {
                         Picker("Preset", selection: preset) {
                             Text("Custom").tag("")
@@ -42,10 +43,11 @@ struct SizePopover: View {
                                 Text("\(p.name) (\(units.format(p.w, p.h)))").tag(p.name)
                             }
                         }
-                        SizeField(w: gridSize(\.w), h: gridSize(\.h))
+                        .findable("size.preset")
+                        SizeField(w: gridSize(\.w), h: gridSize(\.h)).findable("size.wh")
                     } else {
-                        CountField(title: "On each sheet", value: $project.grid.perSheet, range: 1...500)
-                        Toggle("Never larger than a size", isOn: capped)
+                        CountField(title: "On each sheet", value: $project.grid.perSheet, range: 1...500).findable("size.perSheet")
+                        Toggle("Never larger than a size", isOn: capped).findable("size.max")
                         if project.grid.sizing == .fitNMax {
                             SizeField(title: "Largest size", w: $project.grid.w, h: $project.grid.h)
                         }
@@ -59,8 +61,9 @@ struct SizePopover: View {
                         Text("Exact number").tag(Project.CopiesMode.exact)
                     }
                     .help("Auto fills the sheet with one artwork, and makes one of each with several.")
+                    .findable("copies.mode")
                     if project.copies.mode == .exact {
-                        CountField(title: "Copies of each", value: $project.copies.n, range: 0...5000)
+                        CountField(title: "Copies of each", value: $project.copies.n, range: 0...5000).findable("copies.n")
                     }
                 }
                 Section {
@@ -69,13 +72,15 @@ struct SizePopover: View {
                         Text("Contain").tag(Project.Fit.contain)
                     }
                     .pickerStyle(.segmented)
+                    .findable("fit")
                     if !fitMatters {
                         Text(ArtworkShape.sameShapeNote).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Toggle("Turn 90° when more fit", isOn: $project.grid.rotate)
+                    Toggle("Turn 90° when more fit", isOn: $project.grid.rotate).findable("rotate")
                     Toggle("Match artwork orientation", isOn: $project.matchArtworkOrientation)
                         .help(Self.turnToMatchHelp)
+                        .findable("autoTurn")
                 }
             }
             .popoverForm()

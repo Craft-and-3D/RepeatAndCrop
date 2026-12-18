@@ -53,6 +53,8 @@ final class Workspace {
     var pendingNudge: CGSize?
     /// The Sheet popover should open with the custom size fields.
     var openCustomSize = false
+    /// Find a Setting (⌘K) is showing.
+    var findOpen = false
     /// The sheet item with keyboard focus ("item-sheet-index"), to scroll it into view.
     var focusedItem: String?
     /// A page group just added, to show once it has sheets.
