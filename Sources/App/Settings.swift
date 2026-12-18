@@ -117,6 +117,7 @@ private struct GeneralSettings: View {
     @AppStorage(AppDefaults.lowDPIKey) private var lowDPI = 200.0
     @AppStorage(BarPosition.storageKey) private var barPosition = BarPosition.bottom.rawValue
     @AppStorage(BarOpening.storageKey) private var barOpening = BarOpening.hover.rawValue
+    @State private var panels = PanelPositions.shared
 
     var body: some View {
         Form {
@@ -150,6 +151,12 @@ private struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
                 Text("On hover: resting the pointer on a button in the bar opens its panel. On click: panels open only when you click. Clicking the open panel's button keeps it open; Esc or a click on the canvas closes it.")
+                    .font(.callout).foregroundStyle(.secondary)
+                LabeledContent("Panel positions") {
+                    Button("Reset Panel Positions") { panels.resetAll() }
+                        .disabled(panels.isEmpty)
+                }
+                Text("Drag a panel by its header to move it, or rest the pointer on its grip to put it in a corner. Each panel opens where you left it. Reset puts every panel back by the bar.")
                     .font(.callout).foregroundStyle(.secondary)
                 if SmartField.isAvailable {
                     Toggle(isOn: $smart) {
