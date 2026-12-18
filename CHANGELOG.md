@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Layout bar: clicking the button of the panel that's already open keeps it open instead of closing it. New setting, Settings ▸ General ▸ Project window ▸ Open panels: On hover (resting the pointer on a button opens its panel; with one open, pointing at another switches, as before) or On click (only clicks open and switch panels).
+- Layout bar: panels open on click only, and clicking the button of the panel that's already open keeps it open instead of closing it. Selecting a design (on the sheet, in the artwork list or from the menu) opens its panel.
 - Bleed and Gaps switches in Bleed and spacing: off sets them to 0 and hides the amounts (and the bleed options); on brings back the last amounts you used, kept in this Mac's preferences (3 mm and 4 × 4 mm the first time). Spec §11 interface conventions.
 - About now has an Acknowledgements link to the docs page's Acknowledgements, which now also carries the full license texts of the web app's open-source packages.
 - Accessibility: VoiceOver now names the two color wells "Background color" and "Mark color" (both were just "Color"); the Experimental flask uses the system purple, which adapts to dark mode and Increase Contrast.

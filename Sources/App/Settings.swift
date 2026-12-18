@@ -116,7 +116,6 @@ private struct GeneralSettings: View {
     @AppStorage(AppDefaults.autoBackgroundKey) private var autoBackground = true
     @AppStorage(AppDefaults.lowDPIKey) private var lowDPI = 200.0
     @AppStorage(BarPosition.storageKey) private var barPosition = BarPosition.bottom.rawValue
-    @AppStorage(BarOpening.storageKey) private var barOpening = BarOpening.hover.rawValue
     @State private var panels = PanelPositions.shared
 
     var body: some View {
@@ -145,12 +144,6 @@ private struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
                 Text("Where the bar with Sheet, Size, Bleed and Marks sits in project windows.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Picker("Open panels", selection: $barOpening) {
-                    ForEach(BarOpening.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                Text("On hover: resting the pointer on a button in the bar opens its panel. On click: panels open only when you click. Clicking the open panel's button keeps it open; Esc or a click on the canvas closes it.")
                     .font(.callout).foregroundStyle(.secondary)
                 LabeledContent("Panel positions") {
                     Button("Reset Panel Positions") { panels.resetAll() }

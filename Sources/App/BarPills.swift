@@ -13,7 +13,6 @@ struct BarPill<Icon: View>: View {
     /// The left-side bar shows icons only (the value is in the tooltip).
     var showsValue = true
     let action: () -> Void
-    let hover: (Bool) -> Void
     @ViewBuilder let icon: () -> Icon
 
     /// The widest a value gets before it is shortened.
@@ -40,7 +39,6 @@ struct BarPill<Icon: View>: View {
         .focusEffectDisabled()
         .foregroundStyle(isOpen ? Color.accentColor : Color.primary)
         .background(isOpen ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
-        .onHover(perform: hover)
         .toolTip(showsValue ? label : "\(label): \(value)")
         .accessibilityLabel(label)
         .accessibilityValue(isOpen ? "\(value), open" : value)

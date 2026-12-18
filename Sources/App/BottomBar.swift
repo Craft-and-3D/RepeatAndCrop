@@ -60,16 +60,6 @@ enum BarPosition: String, CaseIterable, Identifiable {
     }
 }
 
-/// Whether pointing at a bar button opens its panel, or only a click does
-/// (Settings ▸ General ▸ Project window).
-enum BarOpening: String, CaseIterable, Identifiable {
-    case hover, click
-    var id: String { rawValue }
-    static let storageKey = "barOpening"
-
-    var label: String { self == .hover ? "On hover" : "On click" }
-}
-
 /// The bar's buttons, by item, so the panel can point at the open one.
 private struct BarButtonAnchors: PreferenceKey {
     static let defaultValue: [BarItem: Anchor<CGRect>] = [:]
@@ -92,9 +82,6 @@ struct BottomBar: View {
     var replace: (String) -> Void
     var link: (String) -> Void
     @AppStorage(BarPosition.storageKey) private var positionRaw = BarPosition.bottom.rawValue
-    @AppStorage(BarOpening.storageKey) private var openingRaw = BarOpening.hover.rawValue
-    /// Opens the pointed-at panel after a short rest (on hover, with no panel open).
-    @State private var hoverOpen: Task<Void, Never>?
     /// Dragging the open panel, and where each panel was put (MovablePanel.swift).
     @State private var mover = PanelMover()
     @State private var positions = PanelPositions.shared
@@ -110,9 +97,6 @@ struct BottomBar: View {
     /// The panel keeps this far from the window edges.
     private static let margin: CGFloat = 8
     private var vertical: Bool { BarPosition(rawValue: positionRaw) == .left }
-    private var opensOnHover: Bool { BarOpening(rawValue: openingRaw) != .click }
-    /// How long the pointer rests on a button before its panel opens, with none open.
-    private static let hoverDelay: Duration = .milliseconds(300)
 
     var body: some View {
         UnitsReader { units in
@@ -139,9 +123,9 @@ struct BottomBar: View {
                     }
                 }
         }
-        // The selection's panel closes with the selection.
+        // Selecting an artwork opens its panel; the panel closes with the selection.
         .onChange(of: workspace.selection) { _, id in
-            if id == nil, open == .artwork { setOpen(nil) }
+            if id != nil { setOpen(.artwork) } else if open == .artwork { setOpen(nil) }
         }
         .onAppear { mover.geometry.reserved = barRoom }
         .onChange(of: positionRaw) { mover.geometry.reserved = barRoom }
@@ -229,31 +213,15 @@ struct BottomBar: View {
         BarItem.endEditing { open = item }
     }
 
-    /// On hover: with a panel open, pointing at another button switches to it at once (as
-    /// in a menu bar); with none open, resting on a button opens its panel. On click:
-    /// pointing does nothing.
-    private func hovered(_ item: BarItem, inside: Bool) {
-        hoverOpen?.cancel()
-        hoverOpen = nil
-        guard inside, opensOnHover, open != item else { return }
-        if open != nil { setOpen(item); return }
-        hoverOpen = Task { @MainActor in
-            try? await Task.sleep(for: Self.hoverDelay)
-            guard !Task.isCancelled else { return }
-            setOpen(item)
-        }
-    }
-
     private func pill(_ item: BarItem, value: String) -> some View {
         button(item, value: value) { BarIcon(item: item).frame(width: 18, height: 18) }
     }
 
     private func button<Icon: View>(_ item: BarItem, value: String, @ViewBuilder icon: @escaping () -> Icon) -> some View {
-        // A click on the open panel's button keeps it open (it may have opened on hover
-        // a moment before). Escape, a click on the canvas or the menu command close it.
+        // Panels open on click only. A click on the open panel's button keeps it open;
+        // Escape, a click on the canvas or the menu command close it.
         BarPill(label: item.title, value: value, isOpen: open == item, showsValue: !vertical,
-                action: { hoverOpen?.cancel(); setOpen(item) },
-                hover: { inside in hovered(item, inside: inside) },
+                action: { setOpen(item) },
                 icon: icon)
             .anchorPreference(key: BarButtonAnchors.self, value: .bounds) { [item: $0] }
     }
