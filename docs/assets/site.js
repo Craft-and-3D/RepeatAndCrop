@@ -82,18 +82,25 @@ if (stage) {
   const files = (x, y) => { stage.style.setProperty('--fx', x); stage.style.setProperty('--fy', y); };
   const set = (cls, on) => stage.classList.toggle(cls, on);
   const popup = (title, value) => { pop.querySelector('b').textContent = title; pop.querySelector('span').textContent = value; };
+  // The bar's pills show the current values, as in the app; Presets gets a dot once the layout is changed.
+  const value = (cls, text) => { stage.querySelector(cls).textContent = text; };
+  const values = (bleed, marks, changed) => {
+    value('.v-bleed', `Bleed ${bleed}, gap 4 mm`); value('.v-marks', marks); value('.v-presets', changed ? 'Business cards •' : 'Business cards');
+  };
 
   function reset() {
     // Jump back to the start without animating the way back.
     stage.className = 'stage s-instant';
     delete stage.dataset.press;
     at('14%', '46%'); files('6%', '38%');
+    values('off', 'None', false);
     void stage.offsetWidth;
     stage.classList.remove('s-instant');
   }
   function still() {
     stage.className = 'stage s-dropped s-bleed s-marks s-item';
     delete stage.dataset.press;
+    values('3 mm', 'Around each item', true);
     at('86%', '60%');
   }
   async function click(id) {
@@ -114,11 +121,13 @@ if (stage) {
     if (!await step(850)) return;
     if (!await click(id)) return;
     stage.dataset.press = 'bleed'; popup('Bleed', '3 mm'); set('s-pop', true); set('s-bleed', true);
+    values('3 mm', 'None', true);
     if (!await step(1300)) return;
     to('.b-marks');                                    // to Crop marks
     if (!await step(700)) return;
     if (!await click(id)) return;
     set('s-pop', false); stage.dataset.press = 'marks'; set('s-list', true); set('s-marks', true);   // page edges first
+    values('3 mm', 'Page edges', true);
     if (!await step(1100)) return;
     to('.l-item');                                         // then around each item
     if (!await step(600)) return;
@@ -126,6 +135,7 @@ if (stage) {
     if (!await step(250)) return;
     if (!await click(id)) return;
     set('s-item', true);
+    values('3 mm', 'Around each item', true);
     if (!await step(900)) return;
     set('s-list', false); set('s-hover', false); delete stage.dataset.press;
     to('.w-export');                                     // to Export

@@ -401,10 +401,13 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 .stage:not(.s-item) .l-page i, .stage.s-item .l-item i { visibility: visible; }
 .stage.s-hover .l-item { background: var(--accent-fill); color: #fff; }
 .stage.s-hover .l-item i { color: #fff; }
-.bar { position: absolute; left: 50%; bottom: 3.2%; transform: translateX(-50%); display: flex; gap: calc(0.6 * var(--u)); padding: calc(0.6 * var(--u));
+/* The layout bar: icon + value pills in one capsule, Presets in a capsule of its own (as in the app). */
+.bars { position: absolute; left: 50%; bottom: 3.2%; transform: translateX(-50%); display: flex; gap: calc(0.8 * var(--u)); white-space: nowrap; }
+.bar { display: flex; gap: calc(0.3 * var(--u)); padding: calc(0.5 * var(--u));
   border-radius: calc(1.6 * var(--u)); background: var(--d-bar); box-shadow: 0 calc(0.4 * var(--u)) calc(1.4 * var(--u)) rgb(0 0 0 / 0.15); border: 1px solid var(--d-line); }
-.bar span { width: calc(3.6 * var(--u)); height: calc(3.6 * var(--u)); display: grid; place-items: center; border-radius: calc(1 * var(--u)); color: var(--d-text); transition: background .2s, color .2s; }
-.bar svg { width: calc(1.9 * var(--u)); height: calc(1.9 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.bar span { height: calc(3.6 * var(--u)); display: flex; align-items: center; gap: calc(0.6 * var(--u)); padding: 0 calc(0.9 * var(--u)); border-radius: calc(1 * var(--u)); color: var(--d-text); transition: background .2s, color .2s; }
+.bar em { font-style: normal; font-weight: 500; font-size: calc(1.25 * var(--u)); }
+.bar svg { flex: none; width: calc(1.9 * var(--u)); height: calc(1.9 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .stage[data-press="bleed"] .b-bleed, .stage[data-press="marks"] .b-marks { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .pop { position: absolute; left: 50%; bottom: 12%; transform: translate(-50%, calc(0.8 * var(--u))); min-width: calc(22 * var(--u)); padding: calc(1.2 * var(--u)) calc(1.6 * var(--u)); border-radius: calc(1.2 * var(--u));
   background: var(--d-pop); border: 1px solid var(--d-line); box-shadow: 0 calc(0.8 * var(--u)) calc(2.4 * var(--u)) rgb(0 0 0 / 0.2);
@@ -425,6 +428,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 @media (max-width: 600px) {
   .stage { --u: 1.9cqi; aspect-ratio: 4 / 5; }
   .sheet { height: 70%; top: 6%; }
+  .b-sheet em, .b-size em, .b-presets em { display: none; }   /* room for the values that change */
 }
 .stage.s-instant * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .stage * { transition: none !important; } }

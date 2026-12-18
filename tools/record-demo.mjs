@@ -25,7 +25,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const profile = mkdtempSync(join(tmpdir(), 'rc-chrome-'));
 const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
-  '--hide-scrollbars', '--force-device-scale-factor=2', '--window-size=1000,800', 'about:blank',
+  '--hide-scrollbars', '--force-device-scale-factor=2', '--window-size=1000,800',
+  ...(process.platform === 'linux' ? ['--no-sandbox'] : []),   // e.g. Playwright's Chromium in a container, run as root
+  'about:blank',
 ], { stdio: 'ignore' });
 
 async function connect() {
