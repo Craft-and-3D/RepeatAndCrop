@@ -73,6 +73,9 @@ struct BottomBar: View {
     @AppStorage(BarOpening.storageKey) private var openingRaw = BarOpening.hover.rawValue
     /// Opens the pointed-at panel after a short rest (on hover, with no panel open).
     @State private var hoverOpen: Task<Void, Never>?
+    /// Dragging the open panel, and where each panel was put (MovablePanel.swift).
+    @State private var mover = PanelMover()
+    @State private var positions = PanelPositions.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// From the window edge to the bar.
@@ -102,8 +105,22 @@ struct BottomBar: View {
                             panel(item, button: proxy[anchor], in: proxy.size)
                         }
                     }
+                    .coordinateSpace(.named(PanelMover.space))
+                    .onPreferenceChange(PanelFrameKey.self) { frame in
+                        // Called on the main thread (the closure is only marked Sendable).
+                        MainActor.assumeIsolated { mover.frame = frame }
+                    }
+                }
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.onChange(of: proxy.size, initial: true) { mover.geometry.canvas = proxy.size }
+                    }
                 }
         }
+        .onAppear { mover.geometry.reserved = barRoom }
+        .onChange(of: positionRaw) { mover.geometry.reserved = barRoom }
+        .onChange(of: open) { mover.cancelDrag() }
+        .focusedSceneValue(\.openBarPanel, OpenBarPanel(key: open?.rawValue))
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: open)
         .background {
             // Esc closes the panel (only while it is open).
@@ -132,6 +149,13 @@ struct BottomBar: View {
         .shadow(color: .black.opacity(0.15), radius: 14, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Layout")
+    }
+
+    /// The room the bar takes along its edge, which panels in corners keep clear of.
+    private var barRoom: EdgeInsets {
+        let room = Self.edgeInset + 36 + 2 * Self.barPadding
+        return vertical ? EdgeInsets(top: 0, leading: room, bottom: 0, trailing: 0)
+            : EdgeInsets(top: 0, leading: 0, bottom: room, trailing: 0)
     }
 
     private func sheetValue(_ units: Units) -> String {
@@ -183,8 +207,12 @@ struct BottomBar: View {
 
     /// The open panel and its pointer, placed by the open button: above it with the bar
     /// along the bottom, to its right with the bar on the left. The panel keeps inside
-    /// the canvas; the pointer stays on the button.
+    /// the canvas; the pointer stays on the button. A panel that was moved (dragged, or put
+    /// in a corner) sits there instead, without the pointer; it stays the same view, so a
+    /// drag that starts by the bar goes on and typing isn't lost.
     private func panel(_ item: BarItem, button: CGRect, in size: CGSize) -> some View {
+        let spot = mover.spot(for: item.rawValue, in: positions)
+        let moved = PanelGeometry(canvas: size, reserved: barRoom)
         let reach = Self.barPadding + Self.caretGap
         let caret = Self.caret
         // The pointer's box (before it is turned for the left side).
@@ -200,17 +228,21 @@ struct BottomBar: View {
             Color.clear.frame(width: size.width, height: size.height)
             panelBody(item)
                 .alignmentGuide(.leading) { d in
+                    if let spot { return -moved.origin(spot, size: CGSize(width: d.width, height: d.height)).x }
                     // The pointer overlaps the panel's border by a point, hiding it there.
-                    -(vertical ? caretFrame.maxX - 1 : clamp(button.midX - d.width / 2, d.width, size.width))
+                    return -(vertical ? caretFrame.maxX - 1 : clamp(button.midX - d.width / 2, d.width, size.width))
                 }
                 .alignmentGuide(.top) { d in
-                    -(vertical ? clamp(button.midY - d.height / 2, d.height, size.height) : caretFrame.minY + 1 - d.height)
+                    if let spot { return -moved.origin(spot, size: CGSize(width: d.width, height: d.height)).y }
+                    return -(vertical ? clamp(button.midY - d.height / 2, d.height, size.height) : caretFrame.minY + 1 - d.height)
                 }
-            PanelCaret(edge: vertical ? .leading : .bottom)
-                .frame(width: caretFrame.width, height: caretFrame.height)
-                .alignmentGuide(.leading) { _ in -caretFrame.minX }
-                .alignmentGuide(.top) { _ in -caretFrame.minY }
-                .allowsHitTesting(false)
+            if spot == nil {
+                PanelCaret(edge: vertical ? .leading : .bottom)
+                    .frame(width: caretFrame.width, height: caretFrame.height)
+                    .alignmentGuide(.leading) { _ in -caretFrame.minX }
+                    .alignmentGuide(.top) { _ in -caretFrame.minY }
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .transition(.opacity)
@@ -218,13 +250,16 @@ struct BottomBar: View {
 
     private func panelBody(_ item: BarItem) -> some View {
         // As narrow as each one's controls allow (long notes wrap instead of widening it).
-        Group {
+        VStack(spacing: 0) {
+            // Drag here to move the panel; rest on the grip for the Move menu.
+            PanelHeader(key: item.rawValue, title: panelTitle(item), mover: mover)
             if item == .sheet {
                 content(item).frame(minWidth: 220).fixedSize(horizontal: true, vertical: false)
             } else {
                 content(item).frame(width: item.popoverWidth)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
         .background { PanelBackground() }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .floatingBorder(12)
@@ -232,6 +267,7 @@ struct BottomBar: View {
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(panelTitle(item))
+        .measuredPanelFrame()
     }
 
     private func panelTitle(_ item: BarItem) -> String {

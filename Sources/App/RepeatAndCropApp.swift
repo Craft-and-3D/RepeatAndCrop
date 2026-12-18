@@ -21,6 +21,7 @@ struct RepeatAndCropApp: App {
         .commands {
             ProjectCommands()
             ZoomCommands()
+            MovePanelCommands()
         }
 
         Settings {
