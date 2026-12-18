@@ -28,8 +28,11 @@ final class Workspace {
     var fileURL: URL?
     /// The package's entries (embedded artwork by path).
     @ObservationIgnored var archive: [String: Data] = [:]
-    /// Selected artwork id; nil shows project info in the inspector.
+    /// Selected artwork id; the bar shows it in its own capsule.
     var selection: String?
+    /// The layout preset last applied in this window, for the Presets capsule: it shows a
+    /// dot once the project no longer matches it.
+    var appliedLayout: String?
     /// The sheet shown.
     var sheetIndex = 0
     /// The preview: one picture per sheet, drawn straight from the artwork (no PDF).

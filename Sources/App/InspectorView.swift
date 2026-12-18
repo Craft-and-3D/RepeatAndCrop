@@ -1,5 +1,5 @@
-// The inspector: the selected artwork's own settings. With nothing selected the
-// inspector is closed.
+// The selected artwork's own settings, shown in the panel of the bar's selection
+// capsule (the capsule shows only while an artwork is selected).
 
 import SwiftUI
 
@@ -113,7 +113,7 @@ private struct ArtworkInspector: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .popoverForm()
     }
 
     /// Turns the artwork itself a quarter (§4 `turn`), clockwise for positive degrees.
