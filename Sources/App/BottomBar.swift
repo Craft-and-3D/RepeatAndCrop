@@ -44,6 +44,16 @@ enum BarPosition: String, CaseIterable, Identifiable {
     }
 }
 
+/// Whether pointing at a bar button opens its panel, or only a click does
+/// (Settings ▸ General ▸ Project window).
+enum BarOpening: String, CaseIterable, Identifiable {
+    case hover, click
+    var id: String { rawValue }
+    static let storageKey = "barOpening"
+
+    var label: String { self == .hover ? "On hover" : "On click" }
+}
+
 /// The bar's buttons, by item, so the panel can point at the open one.
 private struct BarButtonAnchors: PreferenceKey {
     static let defaultValue: [BarItem: Anchor<CGRect>] = [:]
@@ -60,6 +70,9 @@ struct BottomBar: View {
     @Binding var open: BarItem?
     @Bindable var workspace: Workspace
     @AppStorage(BarPosition.storageKey) private var positionRaw = BarPosition.bottom.rawValue
+    @AppStorage(BarOpening.storageKey) private var openingRaw = BarOpening.hover.rawValue
+    /// Opens the pointed-at panel after a short rest (on hover, with no panel open).
+    @State private var hoverOpen: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// From the window edge to the bar.
@@ -72,6 +85,9 @@ struct BottomBar: View {
     /// The panel keeps this far from the window edges.
     private static let margin: CGFloat = 8
     private var vertical: Bool { BarPosition(rawValue: positionRaw) == .left }
+    private var opensOnHover: Bool { BarOpening(rawValue: openingRaw) != .click }
+    /// How long the pointer rests on a button before its panel opens, with none open.
+    private static let hoverDelay: Duration = .milliseconds(300)
 
     var body: some View {
         UnitsReader { units in
@@ -128,8 +144,25 @@ struct BottomBar: View {
         BarItem.endEditing { open = item }
     }
 
+    /// On hover: with a panel open, pointing at another button switches to it at once (as
+    /// in a menu bar); with none open, resting on a button opens its panel. On click:
+    /// pointing does nothing.
+    private func hovered(_ item: BarItem, inside: Bool) {
+        hoverOpen?.cancel()
+        hoverOpen = nil
+        guard inside, opensOnHover, open != item else { return }
+        if open != nil { setOpen(item); return }
+        hoverOpen = Task { @MainActor in
+            try? await Task.sleep(for: Self.hoverDelay)
+            guard !Task.isCancelled else { return }
+            setOpen(item)
+        }
+    }
+
     private func button(_ item: BarItem, label: String, value: String) -> some View {
-        Button { setOpen(open == item ? nil : item) } label: {
+        // A click on the open panel's button keeps it open (it may have opened on hover
+        // a moment before). Escape, a click on the canvas or the menu command close it.
+        Button { hoverOpen?.cancel(); setOpen(item) } label: {
             BarIcon(item: item)
                 .frame(width: 18, height: 18)
                 .frame(width: 36, height: 36)
@@ -139,8 +172,7 @@ struct BottomBar: View {
         .focusEffectDisabled()
         .foregroundStyle(open == item ? Color.accentColor : Color.primary)
         .background(open == item ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
-        // With the panel open, pointing at another icon switches to it (as in a menu bar).
-        .onHover { inside in if inside, open != nil, open != item { setOpen(item) } }
+        .onHover { inside in hovered(item, inside: inside) }
         .toolTip("\(label): \(value)")
         .accessibilityLabel(label)
         .accessibilityValue(open == item ? "\(value), open" : value)
@@ -279,22 +311,31 @@ struct SpacingPopover: View {
     var body: some View {
         Form {
             Section("Bleed") {
-                LengthField(title: "Bleed", mm: $project.grid.bleed, range: 0...100)
-                Toggle("Size includes bleed", isOn: bleedInside)
-                    .help("On: the bleed is taken from the size. Off: it is added around it.")
-                Toggle("Keep proportions", isOn: proportional)
-                    .help("The longer side gets more bleed and the shorter side less, between half and one and a half times the bleed, so the card keeps its shape.")
-                if project.grid.bleedProportional == true {
-                    Text("The longer side gets more bleed, so the card keeps its shape.").font(.caption).foregroundStyle(.secondary)
-                }
-                UnitsReader { units in
-                    Text(bleedSummary(units)).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Toggle("Bleed", isOn: bleedOn)
+                    .help("Off: no bleed. On: the last bleed you used comes back.")
+                if project.grid.bleed > 0 {
+                    LengthField(title: "Amount", mm: $project.grid.bleed, range: 0...100)
+                        .accessibilityLabel("Bleed amount")
+                    Toggle("Size includes bleed", isOn: bleedInside)
+                        .help("On: the bleed is taken from the size. Off: it is added around it.")
+                    Toggle("Keep proportions", isOn: proportional)
+                        .help("The longer side gets more bleed and the shorter side less, between half and one and a half times the bleed, so the card keeps its shape.")
+                    if project.grid.bleedProportional == true {
+                        Text("The longer side gets more bleed, so the card keeps its shape.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    UnitsReader { units in
+                        Text(bleedSummary(units)).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             Section("Gaps") {
-                LengthField(title: "Across", mm: $project.spacing.gapX, range: 0...1000)
-                LengthField(title: "Down", mm: $project.spacing.gapY, range: 0...1000)
+                Toggle("Gaps", isOn: gapsOn)
+                    .help("Off: the items touch. On: the last gaps you used come back.")
+                if gapsAreOn {
+                    LengthField(title: "Across", mm: $project.spacing.gapX, range: 0...1000)
+                    LengthField(title: "Down", mm: $project.spacing.gapY, range: 0...1000)
+                }
             }
             Section("Sheet") {
                 LengthField(title: "Margin", mm: $project.sheet.margin, range: 0...1000)
@@ -307,10 +348,38 @@ struct SpacingPopover: View {
             }
         }
         .popoverForm()
+        // Amounts typed in are kept too, so a switch brings back the latest.
+        .onChange(of: project.grid.bleed) { LastAmounts.keep(project) }
+        .onChange(of: project.spacing.gapX) { LastAmounts.keep(project) }
+        .onChange(of: project.spacing.gapY) { LastAmounts.keep(project) }
     }
 
     private var proportional: Binding<Bool> {
         $project.keepBleedProportions
+    }
+
+    // Bleed and gaps switches (spec §11 interface conventions): off writes 0, on writes
+    // back the last amounts above 0, kept in this Mac's preferences.
+    private var gapsAreOn: Bool { project.spacing.gapX > 0 || project.spacing.gapY > 0 }
+
+    private var bleedOn: Binding<Bool> {
+        Binding(get: { project.grid.bleed > 0 }, set: { on in
+            guard on != (project.grid.bleed > 0) else { return }
+            LastAmounts.keep(project)
+            BarItem.endEditing { project.grid.bleed = on ? LastAmounts.bleed : 0 }
+        })
+    }
+
+    private var gapsOn: Binding<Bool> {
+        Binding(get: { gapsAreOn }, set: { on in
+            guard on != gapsAreOn else { return }
+            LastAmounts.keep(project)
+            BarItem.endEditing {
+                let (x, y) = on ? LastAmounts.gaps : (0, 0)
+                project.spacing.gapX = x
+                project.spacing.gapY = y
+            }
+        })
     }
 
     /// "The final size will be 79 × 49 mm (85 × 55 mm with bleed)", plus the bleed per
@@ -599,4 +668,43 @@ struct FloatingBorder: ViewModifier {
 
 extension View {
     func floatingBorder(_ cornerRadius: CGFloat) -> some View { modifier(FloatingBorder(cornerRadius: cornerRadius)) }
+}
+
+/// The last bleed and gaps above 0, for the Bleed and Gaps switches (spec §11 interface
+/// conventions). A preference of this Mac, never part of a project. With none kept yet:
+/// 3 mm bleed and §10's 4 × 4 mm gaps.
+enum LastAmounts {
+    static let bleedKey = "lastBleed"
+    static let gapXKey = "lastGapX"
+    static let gapYKey = "lastGapY"
+    static let defaultBleed = 3.0
+    static let defaultGaps = (4.0, 4.0)
+
+    /// A kept length, if it is a usable one (the preferences are not trusted blindly).
+    private static func stored(_ key: String) -> Double? {
+        guard let v = UserDefaults.standard.object(forKey: key) as? NSNumber else { return nil }
+        let d = v.doubleValue
+        return d.isFinite && d >= 0 && d <= 5000 ? d : nil
+    }
+
+    static var bleed: Double {
+        guard let b = stored(bleedKey), b > 0 else { return defaultBleed }
+        return b
+    }
+
+    static var gaps: (Double, Double) {
+        guard let x = stored(gapXKey), let y = stored(gapYKey), x > 0 || y > 0 else { return defaultGaps }
+        return (x, y)
+    }
+
+    /// Keeps the project's bleed and gaps that are above 0.
+    static func keep(_ project: Project) {
+        let d = UserDefaults.standard
+        if project.grid.bleed > 0 { d.set(project.grid.bleed, forKey: bleedKey) }
+        let (x, y) = (project.spacing.gapX, project.spacing.gapY)
+        if x > 0 || y > 0 {
+            d.set(x, forKey: gapXKey)
+            d.set(y, forKey: gapYKey)
+        }
+    }
 }
