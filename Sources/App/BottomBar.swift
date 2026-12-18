@@ -313,12 +313,15 @@ struct SpacingPopover: View {
             Section("Bleed") {
                 Toggle("Bleed", isOn: bleedOn)
                     .help("Off: no bleed. On: the last bleed you used comes back.")
+                    .findable("bleed.on")
                 if project.grid.bleed > 0 {
                     LengthField(title: "Amount", mm: $project.grid.bleed, range: 0...100)
                         .accessibilityLabel("Bleed amount")
+                        .findable("bleed.amount")
                     Toggle("Size includes bleed", isOn: bleedInside)
                         .help("On: the bleed is taken from the size. Off: it is added around it.")
-                    Toggle("Keep proportions", isOn: proportional)
+                        .findable("bleed.inside")
+                    Toggle("Keep proportions", isOn: proportional).findable("bleed.proportional")
                         .help("The longer side gets more bleed and the shorter side less, between half and one and a half times the bleed, so the card keeps its shape.")
                     if project.grid.bleedProportional == true {
                         Text("The longer side gets more bleed, so the card keeps its shape.").font(.caption).foregroundStyle(.secondary)
@@ -332,15 +335,16 @@ struct SpacingPopover: View {
             Section("Gaps") {
                 Toggle("Gaps", isOn: gapsOn)
                     .help("Off: the items touch. On: the last gaps you used come back.")
+                    .findable("gaps.on")
                 if gapsAreOn {
-                    LengthField(title: "Across", mm: $project.spacing.gapX, range: 0...1000)
-                    LengthField(title: "Down", mm: $project.spacing.gapY, range: 0...1000)
+                    LengthField(title: "Across", mm: $project.spacing.gapX, range: 0...1000).findable("gaps.across")
+                    LengthField(title: "Down", mm: $project.spacing.gapY, range: 0...1000).findable("gaps.down")
                 }
             }
             Section("Sheet") {
-                LengthField(title: "Margin", mm: $project.sheet.margin, range: 0...1000)
-                Toggle("Center on the sheet", isOn: $project.spacing.center)
-                Toggle("Background color", isOn: hasBackground)
+                LengthField(title: "Margin", mm: $project.sheet.margin, range: 0...1000).findable("margin")
+                Toggle("Center on the sheet", isOn: $project.spacing.center).findable("center")
+                Toggle("Background color", isOn: hasBackground).findable("background")
                 if project.sheet.background != nil {
                     ColorPicker("Color", selection: background, supportsOpacity: false)
                         .accessibilityLabel("Background color")
@@ -471,28 +475,30 @@ struct MarksPopover: View {
                     Text($0.menuLabel).tag($0)
                 }
             }
+            .findable("marks.preset")
             // Each kind of mark gets its own section, named after it, so it's clear
             // which setting belongs to which.
             if project.marks.outer.enabled {
                 Section(project.marks.outer.style == .edge ? "Page edge lines" : "Lines around each item") {
-                    LengthField(title: "Distance from the cut", mm: $project.marks.outer.offset, range: 0...100)
-                    LengthField(title: "Line length", mm: $project.marks.outer.length, range: 0.1...100)
+                    LengthField(title: "Distance from the cut", mm: $project.marks.outer.offset, range: 0...100).findable("marks.offset")
+                    LengthField(title: "Line length", mm: $project.marks.outer.length, range: 0.1...100).findable("marks.length")
                 }
             }
             if project.marks.inner.enabled {
                 Section("Crosses over the items") {
-                    LengthField(title: "Cross size", mm: $project.marks.inner.size, range: 0.1...100)
+                    LengthField(title: "Cross size", mm: $project.marks.inner.size, range: 0.1...100).findable("marks.cross")
                 }
             }
             if project.marks.outer.enabled || project.marks.inner.enabled {
                 Section("Look (all marks)") {
-                    NumberField(title: "Weight", value: $project.marks.weight, suffix: "pt", range: 0.05...10, step: 0.05)
-                    Toggle("Automatic color (black or white)", isOn: autoColor)
+                    NumberField(title: "Weight", value: $project.marks.weight, suffix: "pt", range: 0.05...10, step: 0.05).findable("marks.weight")
+                    Toggle("Automatic color (black or white)", isOn: autoColor).findable("marks.autoColor")
                     if project.marks.color != "auto" {
                         ColorPicker("Color", selection: color, supportsOpacity: false)
                             .accessibilityLabel("Mark color")
+                            .findable("marks.color")
                     }
-                    Toggle("White outline", isOn: $project.marks.outline)
+                    Toggle("White outline", isOn: $project.marks.outline).findable("marks.outline")
                 }
             }
         }

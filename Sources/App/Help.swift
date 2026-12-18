@@ -8,7 +8,7 @@ enum Shortcuts {
     static let groups: [(title: String, rows: [Row])] = [
         ("Files", [("⌘N", "New Project"), ("⌘T", "New Tab"), ("⌘O", "Open"), ("⌥⌘O", "Open in New Tab"), ("⌘S", "Save"),
                    ("⇧⌘A", "Add Artwork"), ("⌘E", "Export"), ("⌘P", "Print")]),
-        ("Settings", [("⌘1", "Sheet"), ("⌘2", "Size and Copies"), ("⌘3", "Bleed and Spacing"), ("⌘4", "Crop Marks"), ("⇧⌘L", "Landscape")]),
+        ("Settings", [("⌘K", "Find a Setting (also layouts and sheet sizes)"), ("⌘1", "Sheet"), ("⌘2", "Size and Copies"), ("⌘3", "Bleed and Spacing"), ("⌘4", "Crop Marks"), ("⇧⌘L", "Landscape")]),
         ("View", [("⌘+ / ⌘−", "Zoom In / Zoom Out (or pinch)"), ("⌘0", "Zoom to Fit"), ("⌥⌘L", "Artwork List"), ("⌥⌘M", "Messages"),
                   ("⌃⌘U", "Switch Units (mm, in, px)"), ("⌥⌘→ / ⌥⌘←", "Next / Previous Sheet")]),
         ("Artwork", [("⌥⌘] / ⌥⌘[", "Next / Previous Artwork"), ("⌥⌘D", "Deselect"), ("⌘⌫", "Remove the Selected Artwork"),

@@ -156,6 +156,10 @@ struct ProjectCommands: Commands {
         }
 
         CommandMenu("Layout") {
+            Button("Find a Setting…") { workspace?.findOpen.toggle() }
+                .keyboardShortcut("k")
+                .disabled(workspace == nil)
+            Divider()
             Button("Sheet…") { actions?.open(.sheet) }.keyboardShortcut("1")
             Button("Size and Copies…") { actions?.open(.size) }.keyboardShortcut("2")
             Button("Bleed and Spacing…") { actions?.open(.spacing) }.keyboardShortcut("3")

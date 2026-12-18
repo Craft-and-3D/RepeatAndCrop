@@ -99,6 +99,9 @@ struct ProjectWindow: View {
         .overlay(alignment: .top) {
             if let busy = workspace.busy { busyBar(busy).padding(.top, 14) }
         }
+        .overlay(alignment: .top) {
+            if workspace.findOpen { finder(editing: editing) }
+        }
         .frame(minWidth: 720, minHeight: 560)
     }
 
@@ -115,6 +118,44 @@ struct ProjectWindow: View {
                 }
                 .ignoresSafeArea()
             }
+    }
+
+    // MARK: Find a Setting
+
+    /// The ⌘K palette: a click outside it or Escape closes it.
+    private func finder(editing: Binding<Project>) -> some View {
+        let presets = PresetsStore.loadSeeded()
+        return ZStack(alignment: .top) {
+            Color.black.opacity(0.001)
+                .onTapGesture { workspace.findOpen = false }
+                .accessibilityHidden(true)
+            FinderPalette(layouts: presets.listLayouts().map(\.preset.name),
+                          sheetSizes: presets.listSheets().map(\.preset.name),
+                          choose: { result in
+                              workspace.findOpen = false
+                              found(result, editing: editing, presets: presets)
+                          },
+                          close: { workspace.findOpen = false })
+                .padding(.top, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func found(_ result: FinderResult, editing: Binding<Project>, presets: Presets) {
+        switch result {
+        case .setting(let s):
+            BarItem.endEditing {
+                openBar = s.panel
+                FindHighlight.shared.show(s)
+            }
+        case .layout(let name):
+            applyLayout(name)
+            AccessibilityNotification.Announcement("Applied the layout \(name)").post()
+        case .sheetSize(let name):
+            guard let p = presets.listSheets().first(where: { $0.preset.name == name })?.preset else { return }
+            editing.wrappedValue.sheet.size = .init(w: p.w, h: p.h, preset: p.name)
+            AccessibilityNotification.Announcement("Sheet size \(name)").post()
+        }
     }
 
     private func actions(editing: Binding<Project>, group: Int?) -> WindowActions {

@@ -29,6 +29,7 @@ struct SheetMenu: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(maxWidth: .infinity)
+                .findable("sheet.orientation")
                 .padding(.horizontal, 6).padding(.vertical, 6)
                 MenuSeparator()
                 if !favorites.isEmpty {
@@ -64,6 +65,7 @@ struct SheetMenu: View {
                     .popoverSurface()
                 }
                 .accessibilityHint("Shows every sheet size")
+                .findable("sheet.size")
                 MenuSeparator()
                 MenuRow(action: { customOpen.toggle() }, open: customOpen, expanded: customOpen) {
                     MenuCheck(on: project.sheet.size.preset == nil)
@@ -73,6 +75,7 @@ struct SheetMenu: View {
                         Text(dims(project.sheet.size.w, project.sheet.size.h, units)).menuDim()
                     }
                 }
+                .findable("sheet.custom")
                 if customOpen {
                     CustomSheetSize(project: $project, presets: $presets)
                         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -85,7 +88,7 @@ struct SheetMenu: View {
                     Text("Edit sizes…")
                 }
                 MenuSeparator()
-                MenuHeader("Pages")
+                MenuHeader("Pages").findable("sheet.pages")
                 ForEach(PagesChoice.allCases) { choice in
                     MenuRow(action: { choose(choice) }, selected: whole.pagesChoice == choice) {
                         MenuCheck(on: whole.pagesChoice == choice)
