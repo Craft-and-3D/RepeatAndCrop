@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 30 Dec 2026
 
 - New layout bar: each button shows its icon and the current value on one line, like "A4 portrait" or "Bleed 3 mm, gap 4 mm", with its name in the tooltip (icons only when the bar is on the left). Presets has a capsule of its own that names the layout the project matches, with a dot once you've changed something since you applied it; its panel applies a layout with one click, saves the current settings as one, or opens Settings ▸ Layouts (Layout ▸ Presets…, ⌘5). Selecting a design adds a capsule with its thumbnail, whose panel holds that design's own settings (Layout ▸ Selected Artwork…, ⌘I); it replaces the inspector sidebar.
 - Partial layouts (spec §11 `parts`): Save Layout as Preset… asks which parts to keep (Sheet, Size and copies, Bleed, Gaps and margin, Crop marks) and shows each one's current value. Applying a partial layout changes only its parts, as one Undo step, and a note says which parts changed. The Apply Layout menu ticks the layouts the project matches and names a partial one's parts; Settings ▸ Layouts marks partial layouts. Command line: `presets add layout NAME … --parts bleed,marks`, and `presets list layouts` shows the parts.

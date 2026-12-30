@@ -7,15 +7,15 @@
 # Before running: add a "## 0.2.0 — date" section to CHANGELOG.md and commit your
 # work. Needs the notarytool keychain profile build.sh uses, and `gh` signed in.
 # The first release also adds Casks/repeat-and-crop.rb and a README section to
-# tombigel/homebrew-tap; later releases rewrite the cask from packaging/ with the new version and checksum.
+# Craft-and-3D/homebrew-tap; later releases rewrite the cask from packaging/ with the new version and checksum.
 set -euo pipefail
 cd "${0:A:h}"
 
 VERSION="${1:-}"
 DRY_RUN=0
 [[ "${2:-}" == "--dry-run" ]] && DRY_RUN=1
-REPO=tombigel/RepeatAndCrop
-TAP=tombigel/homebrew-tap
+REPO=Craft-and-3D/RepeatAndCrop
+TAP=Craft-and-3D/homebrew-tap
 CASK=Casks/repeat-and-crop.rb
 
 die() { print -u2 "✗ $*"; exit 1; }
