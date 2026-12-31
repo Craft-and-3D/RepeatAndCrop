@@ -1,6 +1,7 @@
 // The app: one window per project document, plus Settings. Started from main.swift
 // when the binary isn't run as the command line.
 
+import AppKit
 import SwiftUI
 
 struct RepeatAndCropApp: App {
@@ -11,6 +12,12 @@ struct RepeatAndCropApp: App {
         AppLaunch.mark()
         KeyboardFocus.shared.start()
         SyncWatcher.shared.start()
+        // Screenshot hook: REPEATCROP_APPEARANCE=light|dark, whatever the system uses.
+        if let name = ProcessInfo.processInfo.environment["REPEATCROP_APPEARANCE"] {
+            DispatchQueue.main.async {
+                NSApplication.shared.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+            }
+        }
     }
 
     var body: some Scene {
