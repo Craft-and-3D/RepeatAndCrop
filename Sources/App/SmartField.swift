@@ -286,8 +286,12 @@ enum SmartField {
                 corners), or crosses (between items).
                 """)
             // Greedy: the same sentence gives the same answer every time.
-            let job = try await session.respond(to: text, generating: SmartJob.self,
-                                                options: GenerationOptions(sampling: .greedy)).content
+            #if compiler(>=6.4) // Xcode 27 renamed the option; it still runs on macOS 26.
+            let options = GenerationOptions(samplingMode: .greedy)
+            #else
+            let options = GenerationOptions(sampling: .greedy)
+            #endif
+            let job = try await session.respond(to: text, generating: SmartJob.self, options: options).content
             return JobRequest(sheetName: job.sheetName, sheetWidth: job.sheetWidth, sheetHeight: job.sheetHeight,
                               landscape: job.orientation.map { $0.lowercased().contains("land") },
                               itemPreset: job.itemPreset, itemWidth: job.itemWidth, itemHeight: job.itemHeight,
